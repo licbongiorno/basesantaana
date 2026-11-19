@@ -111,7 +111,7 @@ body.modal-open { overflow: hidden; }
     gap: 1.5rem; 
 }
 @media (min-width: 600px) {
-    .grid-servicios { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+    .grid-servicios { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
 }
 
 .tarjeta-servicio { 

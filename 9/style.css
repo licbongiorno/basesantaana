@@ -99,7 +99,7 @@ body.modal-open { overflow: hidden; }
 .filter-btn.active { background: white; color: var(--primary-color); font-weight: 600; border-color: white; }
 
 /* Grid de servicios */
-.grid-servicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem; width: 100%; }
+.grid-servicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 1.5rem; width: 100%; }
 
 /* Tarjeta de Servicio (Tu versión compacta original) */
 .tarjeta-servicio { 

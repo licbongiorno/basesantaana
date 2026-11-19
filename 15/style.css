@@ -90,7 +90,7 @@ body.modo-formulario .search-container, body.modo-formulario .quick-filters, bod
 .btn-fb { background-color: #1877F2; }
 .btn-fb:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(24, 119, 242, 0.3); }
 
-.grid-servicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+.grid-servicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
 .tarjeta-servicio { background: var(--card-bg); border-radius: 20px; padding: 1.5rem; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color); display: flex; flex-direction: column; position: relative; cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease; overflow: hidden; }
 .tarjeta-servicio:hover { transform: translateY(-5px); box-shadow: var(--shadow-lg); border-color: var(--primary-color); }
 .tarjeta-destacada { background: linear-gradient(180deg, var(--destacado-bg-start) 0%, var(--card-bg) 100%); border: 1px solid var(--badge-destacado-border); }

@@ -184,7 +184,7 @@ body.modal-open { overflow: hidden; }
 .search-container.sticky-search { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 600px; z-index: 1000; }
 body.has-sticky-search { padding-top: 70px; }
 
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 1.5rem; }
 .card { background-color: var(--card-bg); border-radius: 16px; padding: 1.5rem; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color); transition: transform 0.2s ease, box-shadow 0.2s ease; display: flex; flex-direction: column; }
 .tarjeta-servicio:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); border-color: var(--primary-color); }
 .tarjeta-servicio.destacada { background: linear-gradient(to bottom right, var(--destacado-bg-start), var(--card-bg)); border-left: 4px solid #eab308; }
