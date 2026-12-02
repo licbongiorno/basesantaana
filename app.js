@@ -397,7 +397,7 @@ async function mostrarDashboard() {
         const querySnapshot = await getDocs(q);
 
         if (querySnapshot.empty) {
-            contenedorLista.innerHTML = "<p style='color: var(--text-muted);'>Aún no tenés servicios publicados.</p>";
+            contenedorLista.innerHTML = "<p class='texto-muted'>Aún no tenés servicios publicados.</p>";
             return;
         }
 
@@ -409,13 +409,13 @@ async function mostrarDashboard() {
             div.className = 'item-dashboard fade-in-up';
             div.innerHTML = `
                 <div>
-                    <h3 style="font-size: 1.1rem; margin-bottom:0.2rem;">${sanitize(data.nombre)}</h3>
-                    <span style="font-size: 0.8rem; color: var(--text-muted);">${sanitize(data.categoria)}</span>
-                    <span style="font-size: 0.75rem; color: var(--primary-color); display: block; margin-top: 4px; font-weight: 500;">👁 ${Number(data.vistas) || 0} vistas | 💬 ${Number(data.clicsWhatsapp) || 0} clics en WA</span>
+                    <h3 class="item-dashboard__titulo">${sanitize(data.nombre)}</h3>
+                    <span class="item-dashboard__categoria">${sanitize(data.categoria)}</span>
+                    <span class="item-dashboard__stats">👁 ${Number(data.vistas) || 0} vistas | 💬 ${Number(data.clicsWhatsapp) || 0} clics en WA</span>
                 </div>
-                <div style="display:flex; gap:0.5rem;">
-                    <button class="btn-editar-servicio" data-id="${docSnap.id}" style="background:var(--primary-color); color:white; border:none; padding:0.5rem; border-radius:8px; cursor:pointer; transition: 0.2s;">Editar</button>
-                    <button class="btn-borrar-servicio" data-id="${docSnap.id}" style="background:#dc2626; color:white; border:none; padding:0.5rem; border-radius:8px; cursor:pointer; transition: 0.2s;">Borrar</button>
+                <div class="item-dashboard__acciones">
+                    <button class="btn-editar-servicio btn-mini btn-mini--primario" data-id="${docSnap.id}">Editar</button>
+                    <button class="btn-borrar-servicio btn-mini btn-mini--peligro" data-id="${docSnap.id}">Borrar</button>
                 </div>
             `;
             frag.appendChild(div);
@@ -424,7 +424,7 @@ async function mostrarDashboard() {
         contenedorLista.innerHTML = "";
         contenedorLista.appendChild(frag);
     } catch(e) {
-        contenedorLista.innerHTML = "<p style='color: red;'>Error al cargar tus servicios.</p>";
+        contenedorLista.innerHTML = "<p class='texto-error'>Error al cargar tus servicios.</p>";
     }
 }
 
@@ -434,7 +434,7 @@ window.renderizarMisFavoritosDash = function() {
     
     const favs = EstadoDirectorio.getFavoritos();
     if(favs.length === 0) {
-        contenedorFavs.innerHTML = "<p style='color: var(--text-muted);'>Aún no guardaste ningún profesional.</p>";
+        contenedorFavs.innerHTML = "<p class='texto-muted'>Aún no guardaste ningún profesional.</p>";
         return;
     }
 
@@ -444,16 +444,15 @@ window.renderizarMisFavoritosDash = function() {
         if(!data) return;
         
         const div = document.createElement('div');
-        div.className = 'item-dashboard fade-in-up';
-        div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap;';
+        div.className = 'item-dashboard item-dashboard--wrap fade-in-up';
         div.innerHTML = `
             <div>
-                <h3 style="font-size: 1.1rem; margin-bottom:0.2rem;">${sanitize(data.nombre)}</h3>
-                <span style="font-size: 0.8rem; color: var(--primary-color); font-weight: bold;">${sanitize(data.categoria)}</span>
+                <h3 class="item-dashboard__titulo">${sanitize(data.nombre)}</h3>
+                <span class="item-dashboard__categoria item-dashboard__categoria--destacada">${sanitize(data.categoria)}</span>
             </div>
-            <div style="display:flex; gap:0.5rem;">
-                <button class="btn-ver-anuncio" data-id="${id}" style="background:var(--primary-color); color:white; border:none; padding:0.5rem 1rem; border-radius:8px; cursor:pointer;">Ver Anuncio</button>
-                <button class="btn-quitar-fav" data-id="${id}" style="background:#fee2e2; color:#ef4444; border:none; padding:0.5rem 1rem; border-radius:8px; cursor:pointer;">Quitar</button>
+            <div class="item-dashboard__acciones">
+                <button class="btn-ver-anuncio btn-mini btn-mini--ancho btn-mini--primario" data-id="${id}">Ver Anuncio</button>
+                <button class="btn-quitar-fav btn-mini btn-mini--ancho btn-mini--suave-peligro" data-id="${id}">Quitar</button>
             </div>
         `;
         frag.appendChild(div);
@@ -675,7 +674,7 @@ window.abrirModal = function(id) {
 
     let redesHTML = "";
     if (data.instagram || data.facebook) {
-        redesHTML += `<div class="redes-sociales" style="margin-top: 1.5rem;">`;
+        redesHTML += `<div class="redes-sociales redes-sociales--separada">`;
         if (data.instagram) {
             redesHTML += `<a href="${formatearEnlace(data.instagram, 'instagram')}" target="_blank" rel="noopener noreferrer" class="btn-social btn-ig rounded-button">${SVG_IG} Instagram</a>`;
         }
@@ -691,20 +690,20 @@ window.abrirModal = function(id) {
 
     if (modalBody) {
         modalBody.innerHTML = `
-            <div style="padding-right: 2.5rem;">
-                <div class="categoria-tag" style="margin-bottom: 0.5rem; display: inline-block;">${sanitize(data.categoria)}</div>
-                <h2 style="font-size: 1.6rem; color: var(--text-color); margin-bottom: 0.5rem;">${sanitize(data.nombre)}</h2>
+            <div class="modal-encabezado">
+                <div class="categoria-tag categoria-tag--modal">${sanitize(data.categoria)}</div>
+                <h2 class="modal-nombre">${sanitize(data.nombre)}</h2>
             </div>
 
-            ${badgesHTML !== "" ? `<div class="badges-container" style="margin-bottom: 1rem;">${badgesHTML}</div>` : ""}
+            ${badgesHTML !== "" ? `<div class="badges-container">${badgesHTML}</div>` : ""}
 
-            <div style="margin: 1.5rem 0; padding: 1.5rem; background: var(--input-bg); border-radius: 12px; border: 1px solid var(--border-color);">
-                <h4 style="margin-bottom: 0.8rem; color: var(--primary-color);">Sobre el servicio</h4>
-                <p style="color: var(--text-color); line-height: 1.6; white-space: pre-line;">${sanitize(data.descripcion)}</p>
+            <div class="modal-sobre">
+                <h4 class="modal-sobre__titulo">Sobre el servicio</h4>
+                <p class="modal-sobre__texto">${sanitize(data.descripcion)}</p>
             </div>
 
-            <div class="info-extra" style="font-size: 1rem; border: none; padding: 0;">
-                <p style="margin-bottom: 0.5rem;"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
+            <div class="info-extra info-extra--modal">
+                <p class="modal-dato"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
             </div>
 
             ${redesHTML}
@@ -718,7 +717,7 @@ window.abrirModal = function(id) {
                 </button>
             </div>
             
-            <div style="height: 60px;"></div>
+            <div class="modal-espaciador"></div>
 
             <a href="https://wa.me/${waNumero}?text=${mensajeWA}" target="_blank" rel="noopener noreferrer" class="btn-wa-flotante-modal" aria-label="Consultar por WhatsApp" data-id="${id}">
                 ${SVG_WA_LOGO}
@@ -936,13 +935,13 @@ async function cargarServicios() {
         const contenedorCta = document.createElement('div');
         contenedorCta.innerHTML = `
             <article class="tarjeta-servicio tarjeta-cta-unirse fade-in-up professional-card">
-                <div class="centrado" style="flex: 1; display: flex; flex-direction: column; justify-content: center;">
-                    <span style="font-size: 3rem; color: var(--primary-color); margin-bottom: 1rem;">🚀</span>
-                    <h2 style="font-size: 1.3rem; color: var(--text-color); margin-bottom: 0.5rem; text-align: center;">Conseguí clientes hoy mismo</h2>
-                    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem; text-align: center;">
+                <div class="centrado cta-contenido">
+                    <span class="cta-icono">🚀</span>
+                    <h2 class="cta-titulo">Conseguí clientes hoy mismo</h2>
+                    <p class="cta-texto">
                         Publicá gratis en 2 minutos. Plomeros, electricistas, docentes... ¡Sumá ingresos desde hoy!
                     </p>
-                    <button class="btn-whatsapp rounded-button pulse-subtle" style="background: var(--primary-color); width: auto; display:inline-block; padding: 10px 20px;">Publicar mi servicio Gratis</button>
+                    <button class="btn-whatsapp rounded-button pulse-subtle btn-cta-publicar">Publicar mi servicio Gratis</button>
                 </div>
             </article>
         `;
@@ -1007,7 +1006,7 @@ async function cargarServicios() {
                 </div>
 
                 <div class="card-footer-more">
-                    <a href="?id=${docSnap.id}" class="ver-mas-texto" style="text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 5px; width: 100%; justify-content: center; padding: 0.5rem 0;">
+                    <a href="?id=${docSnap.id}" class="ver-mas-texto">
                         ➕ Ver más datos
                     </a>
                 </div>
@@ -1067,7 +1066,7 @@ async function cargarServicios() {
         }
 
     } catch (error) { 
-        listaServicios.innerHTML = "<p style='color: red; text-align:center;'>Error de conexión. Intente refrescar la página.</p>"; 
+        listaServicios.innerHTML = "<p class='texto-error centrado'>Error de conexión. Intente refrescar la página.</p>"; 
     } finally {
         window.dispatchEvent(new Event('directorio:listo'));
     }

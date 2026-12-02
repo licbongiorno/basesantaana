@@ -310,3 +310,84 @@ body.modal-open { overflow: hidden; }
 
 .toast-container { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px); background: rgba(0, 0, 0, 0.85); color: white; padding: 10px 24px; border-radius: 30px; font-size: 0.95rem; font-weight: 500; z-index: 10000; opacity: 0; visibility: hidden; transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55); pointer-events: none; box-shadow: var(--shadow-lg); text-align: center; white-space: nowrap; }
 .toast-container.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+
+/* =============================================
+   COMPONENTES (antes eran estilos en línea en index.html / app.js)
+   Los selectores con :hover mantienen el color de fondo, igual que
+   cuando el estilo estaba en línea.
+   ============================================= */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+.flex-1 { flex: 1; }
+.flex-2 { flex: 2; }
+.texto-muted { color: var(--text-muted); }
+.texto-error { color: red; }
+
+/* Sin resultados */
+.sin-resultados { text-align: center; padding: 3rem; color: var(--text-muted); }
+.sin-resultados__titulo { font-size: 1.2rem; margin-bottom: 1rem; }
+
+/* Panel "Mi Perfil" */
+.panel-encabezado { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.panel-encabezado--dashboard { margin-bottom: 1.5rem; }
+.panel-titulo { font-size: 1.5rem; }
+.btn-volver, .btn-volver:hover { background: var(--input-bg); color: var(--text-color); border-color: var(--border-color); }
+.btn-logout, .btn-logout:hover { background: #fee2e2; color: #dc2626; border-color: #fca5a5; }
+.seccion-login { padding: 2rem 0; }
+.seccion-login__texto { margin-bottom: 1.5rem; color: var(--text-muted); }
+.btn-google, .btn-google:hover { background: white; color: #333; border: 1px solid #ccc; display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin: 0 auto; }
+.btn-primario-panel, .btn-primario-panel:hover { background: var(--primary-color); color: white; margin-bottom: 1.5rem; }
+.lista-panel { display: flex; flex-direction: column; gap: 1rem; }
+
+/* Ítems del panel (mis anuncios / favoritos) */
+.item-dashboard--wrap { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.item-dashboard__titulo { font-size: 1.1rem; margin-bottom: 0.2rem; }
+.item-dashboard__categoria { font-size: 0.8rem; color: var(--text-muted); }
+.item-dashboard__categoria--destacada { color: var(--primary-color); font-weight: bold; }
+.item-dashboard__stats { font-size: 0.75rem; color: var(--primary-color); display: block; margin-top: 4px; font-weight: 500; }
+.item-dashboard__acciones { display: flex; gap: 0.5rem; }
+.btn-mini { color: white; border: none; padding: 0.5rem; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+.btn-mini--ancho { padding: 0.5rem 1rem; transition: none; }
+.btn-mini--primario { background: var(--primary-color); }
+.btn-mini--peligro { background: #dc2626; }
+.btn-mini--suave-peligro { background: #fee2e2; color: #ef4444; }
+
+/* Formulario */
+.titulo-formulario { margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; }
+.check-input--separado { margin-bottom: 0.5rem; }
+.check-label { margin: 0; cursor: pointer; }
+.grupo-input .check-label { margin: 0; }
+.description-group { margin-top: 1rem; }
+.form-actions { display: flex; gap: 1rem; margin-top: 1rem; }
+.btn-cancelar-form, .btn-cancelar-form:hover { background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-color); cursor: pointer; }
+
+/* Confirmación */
+.confirm-msg { font-weight: 500; font-size: 1.05rem; margin-bottom: 0.5rem; }
+.confirm-acciones { display: flex; gap: 0.8rem; justify-content: flex-end; margin-top: 1.5rem; }
+.btn-confirm { padding: 8px 16px; font-size: 0.9rem; }
+.btn-confirm--cancelar, .btn-confirm--cancelar:hover { background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-color); }
+.btn-confirm--ok, .btn-confirm--ok:hover { background: #dc2626; color: white; border: none; }
+
+/* Modal de perfil */
+.modal-encabezado { padding-right: 2.5rem; }
+.categoria-tag--modal { margin-bottom: 0.5rem; display: inline-block; }
+.modal-nombre { font-size: 1.6rem; color: var(--text-color); margin-bottom: 0.5rem; }
+.modal-sobre { margin: 1.5rem 0; padding: 1.5rem; background: var(--input-bg); border-radius: 12px; border: 1px solid var(--border-color); }
+.modal-sobre__titulo { margin-bottom: 0.8rem; color: var(--primary-color); }
+.modal-sobre__texto { color: var(--text-color); line-height: 1.6; white-space: pre-line; }
+.info-extra--modal { font-size: 1rem; border: none; padding: 0; }
+.modal-dato { margin-bottom: 0.5rem; }
+.redes-sociales--separada { margin-top: 1.5rem; }
+.modal-espaciador { height: 60px; }
+
+/* Tarjeta "Publicá gratis" */
+.cta-contenido { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.cta-icono { font-size: 3rem; color: var(--primary-color); margin-bottom: 1rem; }
+.tarjeta-servicio .cta-titulo { font-size: 1.3rem; color: var(--text-color); margin-bottom: 0.5rem; text-align: center; }
+.cta-texto { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem; text-align: center; }
+.btn-cta-publicar, .btn-cta-publicar:hover { background: var(--primary-color); width: auto; display: inline-block; padding: 10px 20px; }
+
+/* Enlace "Ver más datos" en tarjetas */
+.tarjeta-servicio .ver-mas-texto { text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 5px; width: 100%; justify-content: center; padding: 0.5rem 0; }
+
+/* Mensajes de carga / error en la grilla */
+.texto-error.centrado { text-align: center; }
