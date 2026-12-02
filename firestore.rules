@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================================
+    // SERVICIOS (anuncios de profesionales)
+    // ==========================================
+    match /servicios/{docId} {
+
+      // Campos que el profesional puede escribir desde el formulario.
+      // "destacado", "vistas" y "clicsWhatsapp" NO están: solo los maneja
+      // el administrador (consola de Firebase) o los contadores públicos.
+      function camposEditables() {
+        return ['nombre', 'categoria', 'ubicacion', 'whatsapp', 'instagram',
+                'facebook', 'descripcion', 'urgencias', 'presupuesto',
+                'usuarioId', 'ultimaActualizacion'];
+      }
+
+      function textoValido(campo, min, max) {
+        return request.resource.data[campo] is string
+            && request.resource.data[campo].size() >= min
+            && request.resource.data[campo].size() <= max;
+      }
+
+      function datosValidos() {
+        let d = request.resource.data;
+        return textoValido('nombre', 1, 80)
+            && textoValido('categoria', 1, 60)
+            && textoValido('ubicacion', 0, 120)
+            && d.whatsapp is string && d.whatsapp.matches('^[0-9]{8,15}$')
+            && textoValido('instagram', 0, 200)
+            && textoValido('facebook', 0, 200)
+            && textoValido('descripcion', 1, 400)
+            && d.urgencias is bool
+            && d.presupuesto is bool
+            && d.ultimaActualizacion == request.time;
+      }
+
+      function esDueno() {
+        return request.auth != null && resource.data.usuarioId == request.auth.uid;
+      }
+
+      // Suma exactamente 1 a un contador y no toca ningún otro campo.
+      function sumaUno(campo) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly([campo])
+            && request.resource.data[campo] == resource.data.get(campo, 0) + 1;
+      }
+
+      // Cualquiera puede ver los profesionales
+      allow read: if true;
+
+      // Crear: usuario logueado, a su nombre, solo con campos del formulario
+      allow create: if request.auth != null
+                    && request.resource.data.usuarioId == request.auth.uid
+                    && request.resource.data.keys().hasAll(camposEditables())
+                    && request.resource.data.keys().hasOnly(camposEditables())
+                    && datosValidos();
+
+      // Editar (dueño): no puede cambiar de dueño ni tocar destacado/contadores
+      allow update: if esDueno()
+                    && request.resource.data.usuarioId == resource.data.usuarioId
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(camposEditables())
+                    && datosValidos();
+
+      // Contadores públicos: cualquier visitante puede sumar 1 vista o 1 clic
+      allow update: if sumaUno('vistas') || sumaUno('clicsWhatsapp');
+
+      // Borrar: solo el dueño
+      allow delete: if esDueno();
+    }
+
+    // ==========================================
+    // USUARIOS (favoritos)
+    // ==========================================
+    match /usuarios/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+
+      allow write: if request.auth != null && request.auth.uid == userId
+                   && request.resource.data.keys().hasOnly(['favoritos'])
+                   && request.resource.data.favoritos is list
+                   && request.resource.data.favoritos.size() <= 500;
+    }
+  }
+}

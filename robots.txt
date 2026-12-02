@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://basesantaana.vercel.app/sitemap.xml

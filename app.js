@@ -8,11 +8,36 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 (function initSplash() {
     const splash = document.getElementById('splash-screen');
     if (!splash) return;
-    setTimeout(() => {
+
+    const quitar = () => splash.remove();
+
+    // Si ya se vio en esta sesión (o hay un perfil compartido), no se muestra de nuevo
+    let yaVisto = false;
+    try { yaVisto = sessionStorage.getItem('splashVisto') === '1'; } catch (e) {}
+    if (yaVisto || new URLSearchParams(window.location.search).has('id')) {
+        quitar();
+        return;
+    }
+    try { sessionStorage.setItem('splashVisto', '1'); } catch (e) {}
+
+    const inicio = Date.now();
+    const MIN_MS = 600, MAX_MS = 2500;
+    let ocultado = false;
+
+    const ocultar = () => {
+        if (ocultado) return;
+        ocultado = true;
         splash.classList.add('fade-out');
         // Quitar del DOM tras la transición para no bloquear nada
-        splash.addEventListener('transitionend', () => splash.remove(), { once: true });
-    }, 2500);
+        splash.addEventListener('transitionend', quitar, { once: true });
+        setTimeout(quitar, 1000); // por si transitionend no se dispara
+    };
+
+    // Se oculta cuando el directorio terminó de cargar, respetando un mínimo visible
+    window.addEventListener('directorio:listo', () => {
+        setTimeout(ocultar, Math.max(0, MIN_MS - (Date.now() - inicio)));
+    }, { once: true });
+    setTimeout(ocultar, MAX_MS);
 })();
 
 const firebaseConfig = {
@@ -117,14 +142,56 @@ function formatearEnlace(url, plataforma) {
     return obtenerEnlaceSeguro(urlFinal);
 }
 
+// Normaliza un WhatsApp argentino a 10 dígitos (característica + número, sin 0 ni 15).
+// Acepta "351 612-3456", "0351 15 612 3456", "+54 9 351 6123456", "5493516123456", etc.
+function normalizarWhatsapp(raw) {
+    const texto = String(raw || '').trim();
+    let d = texto.replace(/\D/g, '');
+    if (d.startsWith('00')) d = d.slice(2);
+
+    const internacional = texto.startsWith('+') || texto.startsWith('00');
+    if (d.startsWith('549')) d = d.slice(3);
+    else if (d.startsWith('54') && (internacional || d.length > 11)) d = d.slice(2);
+    else if (internacional) {
+        return { valido: false, numero: '', mensaje: 'Por ahora solo se aceptan números de Argentina (+54).' };
+    }
+
+    if (d.startsWith('0')) d = d.slice(1);
+
+    // Quitar el "15" después de la característica (de 3, 4 o 2 dígitos)
+    if (d.length === 12) {
+        for (const largoArea of [3, 4, 2]) {
+            if (d.substr(largoArea, 2) === '15') { d = d.slice(0, largoArea) + d.slice(largoArea + 2); break; }
+        }
+    }
+
+    if (d.length !== 10) {
+        return { valido: false, numero: d, mensaje: 'Revisá el número: tiene que tener la característica y el número, sin el 0 ni el 15 (ej: 351 612 3456).' };
+    }
+    return { valido: true, numero: d, mensaje: `Te van a escribir al +54 9 ${d}` };
+}
+
 function formatearWhatsapp(numero) {
     if (!numero) return '';
-    let limpio = numero.replace(/\D/g, ''); 
+    let limpio = String(numero).replace(/\D/g, ''); 
     if (!limpio.startsWith('549') && !limpio.startsWith('54')) {
         limpio = '549' + limpio;
     }
     return limpio;
 }
+
+// Muestra debajo del campo a qué número van a escribir (o qué corregir)
+function actualizarAyudaWhatsapp() {
+    const input = document.getElementById('whatsapp');
+    const ayuda = document.getElementById('whatsapp-ayuda');
+    if (!input || !ayuda) return;
+    if (!input.value.trim()) { ayuda.textContent = ''; ayuda.classList.remove('ayuda-campo--error'); return; }
+    const wa = normalizarWhatsapp(input.value);
+    ayuda.textContent = wa.mensaje;
+    ayuda.classList.toggle('ayuda-campo--error', !wa.valido);
+    input.setAttribute('aria-invalid', wa.valido ? 'false' : 'true');
+}
+document.getElementById('whatsapp')?.addEventListener('input', actualizarAyudaWhatsapp);
 
 window.mostrarToast = function(mensaje) {
     let toast = document.getElementById('toast-msg');
@@ -143,21 +210,92 @@ window.mostrarToast = function(mensaje) {
     }, 2000);
 };
 
+// Mantiene el foco del teclado (Tab / Shift+Tab) dentro de un contenedor
+function atraparFoco(e, contenedor) {
+    const focusables = [...contenedor.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const primero = focusables[0];
+    const ultimo = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === primero) {
+        ultimo.focus();
+        e.preventDefault();
+    } else if (!e.shiftKey && document.activeElement === ultimo) {
+        primero.focus();
+        e.preventDefault();
+    } else if (!contenedor.contains(document.activeElement)) {
+        primero.focus();
+        e.preventDefault();
+    }
+}
+
+// Enfoca un elemento apenas sea visible (las ventanas entran con una animación
+// y el navegador ignora focus() mientras el elemento sigue invisible)
+function enfocarCuandoVisible(el, intentosRestantes = 20) {
+    if (!el) return;
+    el.focus();
+    if (document.activeElement !== el && intentosRestantes > 0) {
+        setTimeout(() => enfocarCuandoVisible(el, intentosRestantes - 1), 30);
+    }
+}
+
+// Devuelve el foco al elemento que abrió una ventana, si sigue en la página
+function devolverFoco(el) {
+    if (el && document.contains(el) && typeof el.focus === 'function') el.focus();
+}
+
 window.mostrarConfirm = function(mensaje, onAceptar) {
     const overlay = document.getElementById('confirm-overlay');
     if (!overlay) return;
 
+    const focoPrevio = document.activeElement;
     document.getElementById('confirm-msg').textContent = mensaje;
     overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
 
     const ok = document.getElementById('confirm-ok');
     const cancel = document.getElementById('confirm-cancel');
 
-    const cleanup = () => overlay.classList.remove('active');
-    
+    const alTeclear = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cleanup(); }
+        else if (e.key === 'Tab') { atraparFoco(e, overlay); }
+    };
+
+    const cleanup = () => {
+        overlay.classList.remove('active');
+        overlay.setAttribute('aria-hidden', 'true');
+        document.removeEventListener('keydown', alTeclear, true);
+        devolverFoco(focoPrevio);
+    };
+
+    document.addEventListener('keydown', alTeclear, true);
     ok.onclick = () => { cleanup(); onAceptar(); };
     cancel.onclick = cleanup;
+    // Foco en "Cancelar": es la opción segura si se presiona Enter sin querer
+    setTimeout(() => enfocarCuandoVisible(cancel), 50);
 };
+
+// ==========================================
+// METADATOS SEO (título, descripción, canonical, Open Graph)
+// ==========================================
+const SITIO_URL = 'https://basesantaana.vercel.app/';
+
+function metaSEO(selector) { return document.querySelector(selector); }
+
+const SEO_ORIGINAL = {
+    titulo: document.title,
+    descripcion: metaSEO('meta[name="description"]')?.getAttribute('content') || '',
+    url: metaSEO('link[rel="canonical"]')?.getAttribute('href') || SITIO_URL
+};
+
+function aplicarSEO({ titulo, descripcion, url }) {
+    document.title = titulo;
+    metaSEO('meta[name="description"]')?.setAttribute('content', descripcion);
+    metaSEO('meta[property="og:title"]')?.setAttribute('content', titulo);
+    metaSEO('meta[property="og:description"]')?.setAttribute('content', descripcion);
+    metaSEO('link[rel="canonical"]')?.setAttribute('href', url);
+    metaSEO('meta[property="og:url"]')?.setAttribute('content', url);
+}
 
 // ==========================================
 // FUNCIÓN SEO PARA GOOGLE (JSON-LD)
@@ -350,7 +488,7 @@ async function mostrarDashboard() {
         const querySnapshot = await getDocs(q);
 
         if (querySnapshot.empty) {
-            contenedorLista.innerHTML = "<p style='color: var(--text-muted);'>Aún no tenés servicios publicados.</p>";
+            contenedorLista.innerHTML = "<p class='texto-muted'>Aún no tenés servicios publicados.</p>";
             return;
         }
 
@@ -362,13 +500,13 @@ async function mostrarDashboard() {
             div.className = 'item-dashboard fade-in-up';
             div.innerHTML = `
                 <div>
-                    <h3 style="font-size: 1.1rem; margin-bottom:0.2rem;">${sanitize(data.nombre)}</h3>
-                    <span style="font-size: 0.8rem; color: var(--text-muted);">${sanitize(data.categoria)}</span>
-                    <span style="font-size: 0.75rem; color: var(--primary-color); display: block; margin-top: 4px; font-weight: 500;">👁 ${data.vistas || 0} vistas | 💬 ${data.clicsWhatsapp || 0} clics en WA</span>
+                    <h3 class="item-dashboard__titulo">${sanitize(data.nombre)}</h3>
+                    <span class="item-dashboard__categoria">${sanitize(data.categoria)}</span>
+                    <span class="item-dashboard__stats">👁 ${Number(data.vistas) || 0} vistas | 💬 ${Number(data.clicsWhatsapp) || 0} clics en WA</span>
                 </div>
-                <div style="display:flex; gap:0.5rem;">
-                    <button class="btn-editar-servicio" data-id="${docSnap.id}" style="background:var(--primary-color); color:white; border:none; padding:0.5rem; border-radius:8px; cursor:pointer; transition: 0.2s;">Editar</button>
-                    <button class="btn-borrar-servicio" data-id="${docSnap.id}" style="background:#dc2626; color:white; border:none; padding:0.5rem; border-radius:8px; cursor:pointer; transition: 0.2s;">Borrar</button>
+                <div class="item-dashboard__acciones">
+                    <button class="btn-editar-servicio btn-mini btn-mini--primario" data-id="${docSnap.id}">Editar</button>
+                    <button class="btn-borrar-servicio btn-mini btn-mini--peligro" data-id="${docSnap.id}">Borrar</button>
                 </div>
             `;
             frag.appendChild(div);
@@ -377,7 +515,7 @@ async function mostrarDashboard() {
         contenedorLista.innerHTML = "";
         contenedorLista.appendChild(frag);
     } catch(e) {
-        contenedorLista.innerHTML = "<p style='color: red;'>Error al cargar tus servicios.</p>";
+        contenedorLista.innerHTML = "<p class='texto-error'>Error al cargar tus servicios.</p>";
     }
 }
 
@@ -387,7 +525,7 @@ window.renderizarMisFavoritosDash = function() {
     
     const favs = EstadoDirectorio.getFavoritos();
     if(favs.length === 0) {
-        contenedorFavs.innerHTML = "<p style='color: var(--text-muted);'>Aún no guardaste ningún profesional.</p>";
+        contenedorFavs.innerHTML = "<p class='texto-muted'>Aún no guardaste ningún profesional.</p>";
         return;
     }
 
@@ -397,16 +535,15 @@ window.renderizarMisFavoritosDash = function() {
         if(!data) return;
         
         const div = document.createElement('div');
-        div.className = 'item-dashboard fade-in-up';
-        div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap;';
+        div.className = 'item-dashboard item-dashboard--wrap fade-in-up';
         div.innerHTML = `
             <div>
-                <h3 style="font-size: 1.1rem; margin-bottom:0.2rem;">${sanitize(data.nombre)}</h3>
-                <span style="font-size: 0.8rem; color: var(--primary-color); font-weight: bold;">${sanitize(data.categoria)}</span>
+                <h3 class="item-dashboard__titulo">${sanitize(data.nombre)}</h3>
+                <span class="item-dashboard__categoria item-dashboard__categoria--destacada">${sanitize(data.categoria)}</span>
             </div>
-            <div style="display:flex; gap:0.5rem;">
-                <button class="btn-ver-anuncio" data-id="${id}" style="background:var(--primary-color); color:white; border:none; padding:0.5rem 1rem; border-radius:8px; cursor:pointer;">Ver Anuncio</button>
-                <button class="btn-quitar-fav" data-id="${id}" style="background:#fee2e2; color:#ef4444; border:none; padding:0.5rem 1rem; border-radius:8px; cursor:pointer;">Quitar</button>
+            <div class="item-dashboard__acciones">
+                <button class="btn-ver-anuncio btn-mini btn-mini--ancho btn-mini--primario" data-id="${id}">Ver Anuncio</button>
+                <button class="btn-quitar-fav btn-mini btn-mini--ancho btn-mini--suave-peligro" data-id="${id}">Quitar</button>
             </div>
         `;
         frag.appendChild(div);
@@ -433,6 +570,7 @@ window.editarServicio = async function(id) {
             document.getElementById('categoria').value = data.categoria || '';
             document.getElementById('ubicacion').value = data.ubicacion || 'A domicilio';
             document.getElementById('whatsapp').value = data.whatsapp || '';
+            actualizarAyudaWhatsapp();
             document.getElementById('instagram').value = data.instagram || '';
             document.getElementById('facebook').value = data.facebook || '';
             document.getElementById('descripcion').value = data.descripcion || '';
@@ -466,6 +604,7 @@ if(btnCrearNuevo) {
     btnCrearNuevo.addEventListener('click', () => {
         documentoIdActual = null; 
         document.getElementById('form-servicio').reset();
+        actualizarAyudaWhatsapp();
         if(seccionDashboard) seccionDashboard.classList.add('hidden');
         if(seccionFormulario) seccionFormulario.classList.remove('hidden');
         document.getElementById('titulo-formulario').innerText = "Nuevo Servicio";
@@ -488,12 +627,14 @@ if(formServicio) {
             return;
         }
 
-        const waRaw = document.getElementById('whatsapp').value.trim();
-        const waLimpio = waRaw.replace(/\D/g, '');
-        if (waLimpio.length < 8 || waLimpio.length > 15) {
+        const wa = normalizarWhatsapp(document.getElementById('whatsapp').value);
+        if (!wa.valido) {
             mostrarToast("⚠️ El número de WhatsApp no parece válido.");
+            actualizarAyudaWhatsapp();
+            document.getElementById('whatsapp').focus();
             return;
         }
+        const waLimpio = wa.numero;
 
         const btnSubmit = document.getElementById('btn-guardar');
         btnSubmit.innerHTML = "Guardando..."; 
@@ -599,6 +740,8 @@ window.compartirAnuncio = function(id, nombre, categoria) {
 const modalPerfil = document.getElementById('modal-perfil');
 const modalBody = document.getElementById('modal-body');
 
+let focoAntesDelModal = null;
+
 window.abrirModal = function(id) {
     const data = EstadoDirectorio.getServicio(id);
     if (!data) return;
@@ -606,14 +749,14 @@ window.abrirModal = function(id) {
     const docRef = doc(db, "servicios", id);
     updateDoc(docRef, { vistas: increment(1) }).catch(() => {});
 
-    document.title = `${data.nombre} - ${data.categoria} en Santa Ana`;
     history.pushState(null, null, `?id=${id}`);
     inyectarSchemaGoogle(data);
 
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-        metaDesc.setAttribute('content', `${data.nombre} — ${data.categoria} en Villa Parque Santa Ana. ${(data.descripcion || '').substring(0, 120)}...`);
-    }
+    aplicarSEO({
+        titulo: `${data.nombre} - ${data.categoria} en Santa Ana`,
+        descripcion: `${data.nombre} — ${data.categoria} en Villa Parque Santa Ana. ${(data.descripcion || '').substring(0, 120)}...`,
+        url: `${SITIO_URL}?id=${encodeURIComponent(id)}`
+    });
 
     const waNumero = formatearWhatsapp(data.whatsapp);
     
@@ -628,7 +771,7 @@ window.abrirModal = function(id) {
 
     let redesHTML = "";
     if (data.instagram || data.facebook) {
-        redesHTML += `<div class="redes-sociales" style="margin-top: 1.5rem;">`;
+        redesHTML += `<div class="redes-sociales redes-sociales--separada">`;
         if (data.instagram) {
             redesHTML += `<a href="${formatearEnlace(data.instagram, 'instagram')}" target="_blank" rel="noopener noreferrer" class="btn-social btn-ig rounded-button">${SVG_IG} Instagram</a>`;
         }
@@ -644,20 +787,20 @@ window.abrirModal = function(id) {
 
     if (modalBody) {
         modalBody.innerHTML = `
-            <div style="padding-right: 2.5rem;">
-                <div class="categoria-tag" style="margin-bottom: 0.5rem; display: inline-block;">${sanitize(data.categoria)}</div>
-                <h2 style="font-size: 1.6rem; color: var(--text-color); margin-bottom: 0.5rem;">${sanitize(data.nombre)}</h2>
+            <div class="modal-encabezado">
+                <div class="categoria-tag categoria-tag--modal">${sanitize(data.categoria)}</div>
+                <h2 class="modal-nombre">${sanitize(data.nombre)}</h2>
             </div>
 
-            ${badgesHTML !== "" ? `<div class="badges-container" style="margin-bottom: 1rem;">${badgesHTML}</div>` : ""}
+            ${badgesHTML !== "" ? `<div class="badges-container">${badgesHTML}</div>` : ""}
 
-            <div style="margin: 1.5rem 0; padding: 1.5rem; background: var(--input-bg); border-radius: 12px; border: 1px solid var(--border-color);">
-                <h4 style="margin-bottom: 0.8rem; color: var(--primary-color);">Sobre el servicio</h4>
-                <p style="color: var(--text-color); line-height: 1.6; white-space: pre-line;">${sanitize(data.descripcion)}</p>
+            <div class="modal-sobre">
+                <h4 class="modal-sobre__titulo">Sobre el servicio</h4>
+                <p class="modal-sobre__texto">${sanitize(data.descripcion)}</p>
             </div>
 
-            <div class="info-extra" style="font-size: 1rem; border: none; padding: 0;">
-                <p style="margin-bottom: 0.5rem;"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
+            <div class="info-extra info-extra--modal">
+                <p class="modal-dato"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
             </div>
 
             ${redesHTML}
@@ -671,7 +814,7 @@ window.abrirModal = function(id) {
                 </button>
             </div>
             
-            <div style="height: 60px;"></div>
+            <div class="modal-espaciador"></div>
 
             <a href="https://wa.me/${waNumero}?text=${mensajeWA}" target="_blank" rel="noopener noreferrer" class="btn-wa-flotante-modal" aria-label="Consultar por WhatsApp" data-id="${id}">
                 ${SVG_WA_LOGO}
@@ -680,22 +823,23 @@ window.abrirModal = function(id) {
     }
 
     if (modalPerfil) {
+        if (modalPerfil.classList.contains('hidden')) focoAntesDelModal = document.activeElement;
         modalPerfil.classList.remove('hidden');
         setTimeout(() => modalPerfil.classList.add('active'), 10);
         document.body.classList.add('modal-open');
         
-        setTimeout(() => {
-            const btnClose = modalPerfil.querySelector('.btn-close');
-            if(btnClose) btnClose.focus();
-        }, 50);
+        setTimeout(() => enfocarCuandoVisible(modalPerfil.querySelector('.btn-close')), 50);
     }
 };
 
 window.cerrarModalPerfil = function({ sinPushState = false } = {}) {
     if (!modalPerfil) return;
+    aplicarSEO(SEO_ORIGINAL);
     modalPerfil.classList.remove('active');
     document.body.classList.remove('modal-open');
     setTimeout(() => { modalPerfil.classList.add('hidden'); }, 300);
+    devolverFoco(focoAntesDelModal);
+    focoAntesDelModal = null;
     
     if (!sinPushState && window.location.search.includes('id=')) {
         history.pushState(null, null, window.location.pathname);
@@ -731,23 +875,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (e.key === 'Tab' && modalVisible) {
-        const focusables = [...modal.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')];
-        if (focusables.length === 0) return;
-
-        const firstElement = focusables[0];
-        const lastElement = focusables[focusables.length - 1];
-
-        if (e.shiftKey) { 
-            if (document.activeElement === firstElement) {
-                lastElement.focus();
-                e.preventDefault();
-            }
-        } else { 
-            if (document.activeElement === lastElement) {
-                firstElement.focus();
-                e.preventDefault();
-            }
-        }
+        atraparFoco(e, modal);
     }
 });
 
@@ -801,6 +929,13 @@ if (listaServicios) {
         }
 
         if (tarjeta) {
+            // El enlace "Ver más datos" abre el modal en vez de recargar la página,
+            // salvo que el usuario quiera abrirlo en otra pestaña (Ctrl/Cmd/Shift + clic).
+            const enlaceVerMas = evento.target.closest('.ver-mas-texto');
+            if (enlaceVerMas) {
+                if (evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+                evento.preventDefault();
+            }
             abrirModal(tarjeta.dataset.id);
         }
     });
@@ -881,13 +1016,13 @@ async function cargarServicios() {
         const contenedorCta = document.createElement('div');
         contenedorCta.innerHTML = `
             <article class="tarjeta-servicio tarjeta-cta-unirse fade-in-up professional-card">
-                <div class="centrado" style="flex: 1; display: flex; flex-direction: column; justify-content: center;">
-                    <span style="font-size: 3rem; color: var(--primary-color); margin-bottom: 1rem;">🚀</span>
-                    <h2 style="font-size: 1.3rem; color: var(--text-color); margin-bottom: 0.5rem; text-align: center;">Conseguí clientes hoy mismo</h2>
-                    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem; text-align: center;">
+                <div class="centrado cta-contenido">
+                    <span class="cta-icono">🚀</span>
+                    <h2 class="cta-titulo">Conseguí clientes hoy mismo</h2>
+                    <p class="cta-texto">
                         Publicá gratis en 2 minutos. Plomeros, electricistas, docentes... ¡Sumá ingresos desde hoy!
                     </p>
-                    <button class="btn-whatsapp rounded-button pulse-subtle" style="background: var(--primary-color); width: auto; display:inline-block; padding: 10px 20px;">Publicar mi servicio Gratis</button>
+                    <button class="btn-whatsapp rounded-button pulse-subtle btn-cta-publicar">Publicar mi servicio Gratis</button>
                 </div>
             </article>
         `;
@@ -952,7 +1087,7 @@ async function cargarServicios() {
                 </div>
 
                 <div class="card-footer-more">
-                    <a href="?id=${docSnap.id}" class="ver-mas-texto" style="text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 5px; width: 100%; justify-content: center; padding: 0.5rem 0;" onclick="event.preventDefault(); abrirModal('${docSnap.id}')">
+                    <a href="?id=${docSnap.id}" class="ver-mas-texto">
                         ➕ Ver más datos
                     </a>
                 </div>
@@ -1012,7 +1147,9 @@ async function cargarServicios() {
         }
 
     } catch (error) { 
-        listaServicios.innerHTML = "<p style='color: red; text-align:center;'>Error de conexión. Intente refrescar la página.</p>"; 
+        listaServicios.innerHTML = "<p class='texto-error centrado'>Error de conexión. Intente refrescar la página.</p>"; 
+    } finally {
+        window.dispatchEvent(new Event('directorio:listo'));
     }
 }
 
