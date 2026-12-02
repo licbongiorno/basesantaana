@@ -21,7 +21,9 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
     try { sessionStorage.setItem('splashVisto', '1'); } catch (e) {}
 
     const inicio = Date.now();
-    const MIN_MS = 600, MAX_MS = 2500;
+    // Mínimo: lo que tarda la animación del logo en completarse (ver style.css)
+    const animacionReducida = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const MIN_MS = animacionReducida ? 600 : 2300, MAX_MS = 3500;
     let ocultado = false;
 
     const ocultar = () => {
