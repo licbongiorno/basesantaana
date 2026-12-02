@@ -160,7 +160,7 @@
                     </div>
                     <div class="grupo-input"><label for="ubicacion">Ubicación / Modalidad *</label><input type="text" id="ubicacion" maxlength="120" required placeholder="Ej: A domicilio, Consultorio..."></div>
                     <div class="responsive-row">
-                        <div class="grupo-input flex-1"><label for="whatsapp">WhatsApp * (Sin espacios, ej: 351...)</label><input type="number" id="whatsapp" required></div>
+                        <div class="grupo-input flex-1"><label for="whatsapp">WhatsApp * (con característica, ej: 351 612 3456)</label><input type="tel" id="whatsapp" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="351 612 3456" aria-describedby="whatsapp-ayuda" required><small id="whatsapp-ayuda" class="ayuda-campo" aria-live="polite"></small></div>
                         <div class="grupo-input flex-1"><label for="instagram">Instagram</label><input type="text" id="instagram" maxlength="200"></div>
                         <div class="grupo-input flex-1"><label for="facebook">Facebook</label><input type="text" id="facebook" maxlength="200"></div>
                     </div>
@@ -197,7 +197,7 @@
     </div>
 
     <div id="confirm-overlay" aria-hidden="true">
-        <div class="confirm-box">
+        <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-msg">
             <p id="confirm-msg" class="confirm-msg"></p>
             <div class="confirm-acciones">
                 <button id="confirm-cancel" class="rounded-button btn-confirm btn-confirm--cancelar">Cancelar</button>

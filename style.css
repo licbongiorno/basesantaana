@@ -391,3 +391,13 @@ body.modal-open { overflow: hidden; }
 
 /* Mensajes de carga / error en la grilla */
 .texto-error.centrado { text-align: center; }
+
+/* Ayuda bajo el campo de WhatsApp */
+.ayuda-campo { margin-top: 0.4rem; font-size: 0.8rem; color: var(--text-muted); min-height: 1em; }
+.ayuda-campo--error { color: #dc2626; }
+[data-theme="dark"] .ayuda-campo--error { color: #f87171; }
+
+/* En celular, "Volver" y "Cerrar sesión" son botones con texto, no íconos redondos */
+@media (max-width: 600px) {
+    .btn-volver, .btn-logout { width: auto; height: auto; border-radius: 20px; padding: 0.5rem 1rem; font-size: 0.9rem; }
+}

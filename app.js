@@ -142,14 +142,56 @@ function formatearEnlace(url, plataforma) {
     return obtenerEnlaceSeguro(urlFinal);
 }
 
+// Normaliza un WhatsApp argentino a 10 dígitos (característica + número, sin 0 ni 15).
+// Acepta "351 612-3456", "0351 15 612 3456", "+54 9 351 6123456", "5493516123456", etc.
+function normalizarWhatsapp(raw) {
+    const texto = String(raw || '').trim();
+    let d = texto.replace(/\D/g, '');
+    if (d.startsWith('00')) d = d.slice(2);
+
+    const internacional = texto.startsWith('+') || texto.startsWith('00');
+    if (d.startsWith('549')) d = d.slice(3);
+    else if (d.startsWith('54') && (internacional || d.length > 11)) d = d.slice(2);
+    else if (internacional) {
+        return { valido: false, numero: '', mensaje: 'Por ahora solo se aceptan números de Argentina (+54).' };
+    }
+
+    if (d.startsWith('0')) d = d.slice(1);
+
+    // Quitar el "15" después de la característica (de 3, 4 o 2 dígitos)
+    if (d.length === 12) {
+        for (const largoArea of [3, 4, 2]) {
+            if (d.substr(largoArea, 2) === '15') { d = d.slice(0, largoArea) + d.slice(largoArea + 2); break; }
+        }
+    }
+
+    if (d.length !== 10) {
+        return { valido: false, numero: d, mensaje: 'Revisá el número: tiene que tener la característica y el número, sin el 0 ni el 15 (ej: 351 612 3456).' };
+    }
+    return { valido: true, numero: d, mensaje: `Te van a escribir al +54 9 ${d}` };
+}
+
 function formatearWhatsapp(numero) {
     if (!numero) return '';
-    let limpio = numero.replace(/\D/g, ''); 
+    let limpio = String(numero).replace(/\D/g, ''); 
     if (!limpio.startsWith('549') && !limpio.startsWith('54')) {
         limpio = '549' + limpio;
     }
     return limpio;
 }
+
+// Muestra debajo del campo a qué número van a escribir (o qué corregir)
+function actualizarAyudaWhatsapp() {
+    const input = document.getElementById('whatsapp');
+    const ayuda = document.getElementById('whatsapp-ayuda');
+    if (!input || !ayuda) return;
+    if (!input.value.trim()) { ayuda.textContent = ''; ayuda.classList.remove('ayuda-campo--error'); return; }
+    const wa = normalizarWhatsapp(input.value);
+    ayuda.textContent = wa.mensaje;
+    ayuda.classList.toggle('ayuda-campo--error', !wa.valido);
+    input.setAttribute('aria-invalid', wa.valido ? 'false' : 'true');
+}
+document.getElementById('whatsapp')?.addEventListener('input', actualizarAyudaWhatsapp);
 
 window.mostrarToast = function(mensaje) {
     let toast = document.getElementById('toast-msg');
@@ -168,20 +210,69 @@ window.mostrarToast = function(mensaje) {
     }, 2000);
 };
 
+// Mantiene el foco del teclado (Tab / Shift+Tab) dentro de un contenedor
+function atraparFoco(e, contenedor) {
+    const focusables = [...contenedor.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const primero = focusables[0];
+    const ultimo = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === primero) {
+        ultimo.focus();
+        e.preventDefault();
+    } else if (!e.shiftKey && document.activeElement === ultimo) {
+        primero.focus();
+        e.preventDefault();
+    } else if (!contenedor.contains(document.activeElement)) {
+        primero.focus();
+        e.preventDefault();
+    }
+}
+
+// Enfoca un elemento apenas sea visible (las ventanas entran con una animación
+// y el navegador ignora focus() mientras el elemento sigue invisible)
+function enfocarCuandoVisible(el, intentosRestantes = 20) {
+    if (!el) return;
+    el.focus();
+    if (document.activeElement !== el && intentosRestantes > 0) {
+        setTimeout(() => enfocarCuandoVisible(el, intentosRestantes - 1), 30);
+    }
+}
+
+// Devuelve el foco al elemento que abrió una ventana, si sigue en la página
+function devolverFoco(el) {
+    if (el && document.contains(el) && typeof el.focus === 'function') el.focus();
+}
+
 window.mostrarConfirm = function(mensaje, onAceptar) {
     const overlay = document.getElementById('confirm-overlay');
     if (!overlay) return;
 
+    const focoPrevio = document.activeElement;
     document.getElementById('confirm-msg').textContent = mensaje;
     overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
 
     const ok = document.getElementById('confirm-ok');
     const cancel = document.getElementById('confirm-cancel');
 
-    const cleanup = () => overlay.classList.remove('active');
-    
+    const alTeclear = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cleanup(); }
+        else if (e.key === 'Tab') { atraparFoco(e, overlay); }
+    };
+
+    const cleanup = () => {
+        overlay.classList.remove('active');
+        overlay.setAttribute('aria-hidden', 'true');
+        document.removeEventListener('keydown', alTeclear, true);
+        devolverFoco(focoPrevio);
+    };
+
+    document.addEventListener('keydown', alTeclear, true);
     ok.onclick = () => { cleanup(); onAceptar(); };
     cancel.onclick = cleanup;
+    // Foco en "Cancelar": es la opción segura si se presiona Enter sin querer
+    setTimeout(() => enfocarCuandoVisible(cancel), 50);
 };
 
 // ==========================================
@@ -479,6 +570,7 @@ window.editarServicio = async function(id) {
             document.getElementById('categoria').value = data.categoria || '';
             document.getElementById('ubicacion').value = data.ubicacion || 'A domicilio';
             document.getElementById('whatsapp').value = data.whatsapp || '';
+            actualizarAyudaWhatsapp();
             document.getElementById('instagram').value = data.instagram || '';
             document.getElementById('facebook').value = data.facebook || '';
             document.getElementById('descripcion').value = data.descripcion || '';
@@ -512,6 +604,7 @@ if(btnCrearNuevo) {
     btnCrearNuevo.addEventListener('click', () => {
         documentoIdActual = null; 
         document.getElementById('form-servicio').reset();
+        actualizarAyudaWhatsapp();
         if(seccionDashboard) seccionDashboard.classList.add('hidden');
         if(seccionFormulario) seccionFormulario.classList.remove('hidden');
         document.getElementById('titulo-formulario').innerText = "Nuevo Servicio";
@@ -534,12 +627,14 @@ if(formServicio) {
             return;
         }
 
-        const waRaw = document.getElementById('whatsapp').value.trim();
-        const waLimpio = waRaw.replace(/\D/g, '');
-        if (waLimpio.length < 8 || waLimpio.length > 15) {
+        const wa = normalizarWhatsapp(document.getElementById('whatsapp').value);
+        if (!wa.valido) {
             mostrarToast("⚠️ El número de WhatsApp no parece válido.");
+            actualizarAyudaWhatsapp();
+            document.getElementById('whatsapp').focus();
             return;
         }
+        const waLimpio = wa.numero;
 
         const btnSubmit = document.getElementById('btn-guardar');
         btnSubmit.innerHTML = "Guardando..."; 
@@ -645,6 +740,8 @@ window.compartirAnuncio = function(id, nombre, categoria) {
 const modalPerfil = document.getElementById('modal-perfil');
 const modalBody = document.getElementById('modal-body');
 
+let focoAntesDelModal = null;
+
 window.abrirModal = function(id) {
     const data = EstadoDirectorio.getServicio(id);
     if (!data) return;
@@ -726,14 +823,12 @@ window.abrirModal = function(id) {
     }
 
     if (modalPerfil) {
+        if (modalPerfil.classList.contains('hidden')) focoAntesDelModal = document.activeElement;
         modalPerfil.classList.remove('hidden');
         setTimeout(() => modalPerfil.classList.add('active'), 10);
         document.body.classList.add('modal-open');
         
-        setTimeout(() => {
-            const btnClose = modalPerfil.querySelector('.btn-close');
-            if(btnClose) btnClose.focus();
-        }, 50);
+        setTimeout(() => enfocarCuandoVisible(modalPerfil.querySelector('.btn-close')), 50);
     }
 };
 
@@ -743,6 +838,8 @@ window.cerrarModalPerfil = function({ sinPushState = false } = {}) {
     modalPerfil.classList.remove('active');
     document.body.classList.remove('modal-open');
     setTimeout(() => { modalPerfil.classList.add('hidden'); }, 300);
+    devolverFoco(focoAntesDelModal);
+    focoAntesDelModal = null;
     
     if (!sinPushState && window.location.search.includes('id=')) {
         history.pushState(null, null, window.location.pathname);
@@ -778,23 +875,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (e.key === 'Tab' && modalVisible) {
-        const focusables = [...modal.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')];
-        if (focusables.length === 0) return;
-
-        const firstElement = focusables[0];
-        const lastElement = focusables[focusables.length - 1];
-
-        if (e.shiftKey) { 
-            if (document.activeElement === firstElement) {
-                lastElement.focus();
-                e.preventDefault();
-            }
-        } else { 
-            if (document.activeElement === lastElement) {
-                firstElement.focus();
-                e.preventDefault();
-            }
-        }
+        atraparFoco(e, modal);
     }
 });
 
