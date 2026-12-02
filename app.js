@@ -364,7 +364,7 @@ async function mostrarDashboard() {
                 <div>
                     <h3 style="font-size: 1.1rem; margin-bottom:0.2rem;">${sanitize(data.nombre)}</h3>
                     <span style="font-size: 0.8rem; color: var(--text-muted);">${sanitize(data.categoria)}</span>
-                    <span style="font-size: 0.75rem; color: var(--primary-color); display: block; margin-top: 4px; font-weight: 500;">👁 ${data.vistas || 0} vistas | 💬 ${data.clicsWhatsapp || 0} clics en WA</span>
+                    <span style="font-size: 0.75rem; color: var(--primary-color); display: block; margin-top: 4px; font-weight: 500;">👁 ${Number(data.vistas) || 0} vistas | 💬 ${Number(data.clicsWhatsapp) || 0} clics en WA</span>
                 </div>
                 <div style="display:flex; gap:0.5rem;">
                     <button class="btn-editar-servicio" data-id="${docSnap.id}" style="background:var(--primary-color); color:white; border:none; padding:0.5rem; border-radius:8px; cursor:pointer; transition: 0.2s;">Editar</button>
@@ -801,6 +801,13 @@ if (listaServicios) {
         }
 
         if (tarjeta) {
+            // El enlace "Ver más datos" abre el modal en vez de recargar la página,
+            // salvo que el usuario quiera abrirlo en otra pestaña (Ctrl/Cmd/Shift + clic).
+            const enlaceVerMas = evento.target.closest('.ver-mas-texto');
+            if (enlaceVerMas) {
+                if (evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+                evento.preventDefault();
+            }
             abrirModal(tarjeta.dataset.id);
         }
     });
@@ -952,7 +959,7 @@ async function cargarServicios() {
                 </div>
 
                 <div class="card-footer-more">
-                    <a href="?id=${docSnap.id}" class="ver-mas-texto" style="text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 5px; width: 100%; justify-content: center; padding: 0.5rem 0;" onclick="event.preventDefault(); abrirModal('${docSnap.id}')">
+                    <a href="?id=${docSnap.id}" class="ver-mas-texto" style="text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 5px; width: 100%; justify-content: center; padding: 0.5rem 0;">
                         ➕ Ver más datos
                     </a>
                 </div>
