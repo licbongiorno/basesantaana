@@ -8,11 +8,36 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 (function initSplash() {
     const splash = document.getElementById('splash-screen');
     if (!splash) return;
-    setTimeout(() => {
+
+    const quitar = () => splash.remove();
+
+    // Si ya se vio en esta sesión (o hay un perfil compartido), no se muestra de nuevo
+    let yaVisto = false;
+    try { yaVisto = sessionStorage.getItem('splashVisto') === '1'; } catch (e) {}
+    if (yaVisto || new URLSearchParams(window.location.search).has('id')) {
+        quitar();
+        return;
+    }
+    try { sessionStorage.setItem('splashVisto', '1'); } catch (e) {}
+
+    const inicio = Date.now();
+    const MIN_MS = 600, MAX_MS = 2500;
+    let ocultado = false;
+
+    const ocultar = () => {
+        if (ocultado) return;
+        ocultado = true;
         splash.classList.add('fade-out');
         // Quitar del DOM tras la transición para no bloquear nada
-        splash.addEventListener('transitionend', () => splash.remove(), { once: true });
-    }, 2500);
+        splash.addEventListener('transitionend', quitar, { once: true });
+        setTimeout(quitar, 1000); // por si transitionend no se dispara
+    };
+
+    // Se oculta cuando el directorio terminó de cargar, respetando un mínimo visible
+    window.addEventListener('directorio:listo', () => {
+        setTimeout(ocultar, Math.max(0, MIN_MS - (Date.now() - inicio)));
+    }, { once: true });
+    setTimeout(ocultar, MAX_MS);
 })();
 
 const firebaseConfig = {
@@ -158,6 +183,28 @@ window.mostrarConfirm = function(mensaje, onAceptar) {
     ok.onclick = () => { cleanup(); onAceptar(); };
     cancel.onclick = cleanup;
 };
+
+// ==========================================
+// METADATOS SEO (título, descripción, canonical, Open Graph)
+// ==========================================
+const SITIO_URL = 'https://basesantaana.vercel.app/';
+
+function metaSEO(selector) { return document.querySelector(selector); }
+
+const SEO_ORIGINAL = {
+    titulo: document.title,
+    descripcion: metaSEO('meta[name="description"]')?.getAttribute('content') || '',
+    url: metaSEO('link[rel="canonical"]')?.getAttribute('href') || SITIO_URL
+};
+
+function aplicarSEO({ titulo, descripcion, url }) {
+    document.title = titulo;
+    metaSEO('meta[name="description"]')?.setAttribute('content', descripcion);
+    metaSEO('meta[property="og:title"]')?.setAttribute('content', titulo);
+    metaSEO('meta[property="og:description"]')?.setAttribute('content', descripcion);
+    metaSEO('link[rel="canonical"]')?.setAttribute('href', url);
+    metaSEO('meta[property="og:url"]')?.setAttribute('content', url);
+}
 
 // ==========================================
 // FUNCIÓN SEO PARA GOOGLE (JSON-LD)
@@ -606,14 +653,14 @@ window.abrirModal = function(id) {
     const docRef = doc(db, "servicios", id);
     updateDoc(docRef, { vistas: increment(1) }).catch(() => {});
 
-    document.title = `${data.nombre} - ${data.categoria} en Santa Ana`;
     history.pushState(null, null, `?id=${id}`);
     inyectarSchemaGoogle(data);
 
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-        metaDesc.setAttribute('content', `${data.nombre} — ${data.categoria} en Villa Parque Santa Ana. ${(data.descripcion || '').substring(0, 120)}...`);
-    }
+    aplicarSEO({
+        titulo: `${data.nombre} - ${data.categoria} en Santa Ana`,
+        descripcion: `${data.nombre} — ${data.categoria} en Villa Parque Santa Ana. ${(data.descripcion || '').substring(0, 120)}...`,
+        url: `${SITIO_URL}?id=${encodeURIComponent(id)}`
+    });
 
     const waNumero = formatearWhatsapp(data.whatsapp);
     
@@ -693,6 +740,7 @@ window.abrirModal = function(id) {
 
 window.cerrarModalPerfil = function({ sinPushState = false } = {}) {
     if (!modalPerfil) return;
+    aplicarSEO(SEO_ORIGINAL);
     modalPerfil.classList.remove('active');
     document.body.classList.remove('modal-open');
     setTimeout(() => { modalPerfil.classList.add('hidden'); }, 300);
@@ -1020,6 +1068,8 @@ async function cargarServicios() {
 
     } catch (error) { 
         listaServicios.innerHTML = "<p style='color: red; text-align:center;'>Error de conexión. Intente refrescar la página.</p>"; 
+    } finally {
+        window.dispatchEvent(new Event('directorio:listo'));
     }
 }
 
