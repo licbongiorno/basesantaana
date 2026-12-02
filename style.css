@@ -196,12 +196,37 @@ body.modal-open { overflow: hidden; }
     visibility: hidden;
     pointer-events: none;
 }
+/* ---------- Logo animado (arcoíris) ----------
+   Secuencia: pasto → sale el sol → los rayos se abren en abanico
+   (rojo → naranja → amarillo → verde → celeste → azul → … → rojo)
+   → aparece el nombre. Después, una onda de brillo recorre el arcoíris. */
 .splash-logo {
-    width: min(260px, 68vw);
+    width: min(300px, 76vw);
     height: auto;
-    filter: drop-shadow(0 6px 18px rgba(2, 119, 189, 0.2));
-    animation: splashPulse 1.8s ease-in-out infinite;
-    will-change: transform, opacity;
+    overflow: visible;
+    filter: drop-shadow(0 6px 18px rgba(2, 119, 189, 0.18));
+}
+.splash-pasto {
+    transform-box: view-box;
+    transform-origin: 540px 722px;
+    animation: splashPasto 0.6s cubic-bezier(.22,1,.36,1) both;
+}
+.splash-sol {
+    transform-box: view-box;
+    transform-origin: 540px 663px;
+    animation:
+        splashSol 0.8s cubic-bezier(.34,1.45,.64,1) 0.25s both,
+        splashSolBrillo 2.6s ease-in-out 1.9s infinite;
+}
+.splash-rayo {
+    transform-box: view-box;
+    transform-origin: 540px 663px;
+    animation:
+        splashRayo 0.6s cubic-bezier(.34,1.56,.64,1) calc(0.65s + var(--i) * 0.075s) both,
+        splashOnda 2.4s ease-in-out calc(1.9s + var(--i) * 0.12s) infinite;
+}
+.splash-nombre {
+    animation: splashNombre 0.7s cubic-bezier(.22,1,.36,1) 1.35s both;
 }
 .splash-texto {
     color: #0277bd;
@@ -209,17 +234,36 @@ body.modal-open { overflow: hidden; }
     font-weight: 600;
     letter-spacing: 0.02em;
     text-align: center;
-    opacity: 0.85;
     padding: 0 1.5rem;
-    animation: splashTextFade 1.8s ease-in-out infinite;
+    animation: splashNombre 0.7s cubic-bezier(.22,1,.36,1) 1.6s both;
 }
-@keyframes splashTextFade {
-    0%, 100% { opacity: 0.85; }
-    50%       { opacity: 0.55; }
+@keyframes splashPasto {
+    from { opacity: 0; transform: scaleX(0.3); }
+    to   { opacity: 1; transform: scaleX(1); }
 }
-@keyframes splashPulse {
-    0%, 100% { transform: scale(1);    opacity: 1;    }
-    50%       { transform: scale(1.07); opacity: 0.82; }
+@keyframes splashSol {
+    from { opacity: 0; transform: translateY(150px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes splashSolBrillo {
+    0%, 100% { filter: brightness(1); }
+    50%      { filter: brightness(1.08) drop-shadow(0 0 14px rgba(255, 202, 58, 0.75)); }
+}
+@keyframes splashRayo {
+    from { opacity: 0; transform: scale(0.35); }
+    60%  { opacity: 1; }
+    to   { opacity: 1; transform: scale(1); }
+}
+@keyframes splashOnda {
+    0%, 30%, 100% { transform: scale(1);    filter: brightness(1); }
+    15%           { transform: scale(1.05); filter: brightness(1.12) saturate(1.1); }
+}
+@keyframes splashNombre {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 0.95; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .splash-pasto, .splash-sol, .splash-rayo, .splash-nombre, .splash-texto { animation: none; }
 }
 
 /* =============================================
