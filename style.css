@@ -97,7 +97,7 @@ body.has-sticky-search { padding-top: 60px; }
 .tarjeta-servicio .categoria-tag { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; color: var(--primary-color); margin-bottom: 0.5rem; }
 .tarjeta-servicio .descripcion { color: var(--text-muted); font-size: 0.95rem; margin-bottom: 1.2rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex: 1; line-height: 1.5; }
 .tarjeta-servicio .info-extra { font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 5px; margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--border-color); }
-.card-footer-more { margin-top: 1rem; text-align: center; font-size: 0.9rem; font-weight: 600; color: var(--primary-color); border-top: 1px dashed var(--border-color); padding-top: 0.8rem; opacity: 0.8; transition: opacity 0.2s; }
+.card-footer-more { margin-top: 1rem; text-align: center; font-size: 0.9rem; font-weight: 600; color: var(--primary-color); border-top: 1px dashed var(--border-color); padding-top: 0.8rem; transition: opacity 0.2s; }
 .tarjeta-servicio:hover .card-footer-more { opacity: 1; }
 
 .tarjeta-cta-unirse { background: linear-gradient(135deg, var(--card-bg) 0%, var(--cta-bg-end) 100%); border: 2px dashed var(--border-color); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 2rem; cursor: pointer; }
@@ -170,8 +170,8 @@ body.modal-open { overflow: hidden; }
 @keyframes loading { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .fade-in-up { animation: fadeInUp 0.5s ease backwards; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-.pulse-subtle { animation: pulse 2s infinite; }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(37, 211, 102, 0); } 100% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0); } }
+.pulse-subtle { animation: pulse 2s 3; } /* 3 pulsos y se detiene: una animación infinita de sombra redibuja la página sin parar */
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(2, 119, 189, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(2, 119, 189, 0); } 100% { box-shadow: 0 0 0 0 rgba(2, 119, 189, 0); } }
 
 
 /* =============================================
@@ -445,3 +445,27 @@ body.modal-open { overflow: hidden; }
 @media (max-width: 600px) {
     .btn-volver, .btn-logout { width: auto; height: auto; border-radius: 20px; padding: 0.5rem 1rem; font-size: 0.9rem; }
 }
+
+/* =============================================
+   FASE 5: filtro por rubro, verificado y fecha de actualización
+   ============================================= */
+.filter-select {
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white;
+    padding: 8px 32px 8px 16px; border-radius: 20px; font-size: 0.9rem; font-family: inherit; cursor: pointer;
+    max-width: 100%; appearance: none; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center;
+}
+.filter-select:hover { background-color: rgba(255,255,255,0.2); }
+.filter-select:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.filter-select.active { background-color: white; color: var(--primary-color); font-weight: 600;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%230277bd' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); }
+.filter-select option { color: #1a202c; background: #fff; }
+
+.sello-verificado {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.15em; height: 1.15em; margin-left: 0.3em; vertical-align: 0.05em;
+    border-radius: 50%; background: #16a34a; color: #fff; font-size: 0.7em; font-weight: 700;
+}
+.badge-verificado { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+.modal-actualizado { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem; }

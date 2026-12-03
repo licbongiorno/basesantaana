@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Estadísticas · Santa Ana Guía</title>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { background: var(--bg-color); color: var(--text-color); font-family: 'Inter', system-ui, sans-serif; }
+        .est-contenedor { max-width: 960px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+        .est-encabezado { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+        .est-encabezado h1 { font-size: 1.6rem; }
+        .est-encabezado a { color: var(--primary-color); font-weight: 600; text-decoration: none; }
+        .est-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.8rem; margin-bottom: 2rem; }
+        .est-kpi { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 14px; padding: 1rem; }
+        .est-kpi__valor { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .est-kpi__etiqueta { font-size: 0.85rem; color: var(--text-muted); }
+        .est-seccion { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 14px; padding: 1.2rem; margin-bottom: 1.5rem; }
+        .est-seccion h2 { font-size: 1.15rem; margin-bottom: 0.3rem; }
+        .est-seccion p.est-ayuda { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem; }
+        .est-tabla-scroll { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th, td { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border-color); text-align: left; white-space: nowrap; }
+        th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+        td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        td.nombre { white-space: normal; min-width: 160px; }
+        .est-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+        .est-chip { background: var(--input-bg); border: 1px solid var(--border-color); border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.85rem; }
+        .est-estado { color: var(--text-muted); padding: 2rem 0; text-align: center; }
+    </style>
+</head>
+<body>
+    <main class="est-contenedor">
+        <div class="est-encabezado">
+            <h1>📊 Estadísticas del directorio</h1>
+            <a href="/">⬅ Volver a la guía</a>
+        </div>
+        <div id="est-contenido"><p class="est-estado">Cargando datos…</p></div>
+    </main>
+    <script type="module" src="estadisticas.js"></script>
+</body>
+</html>
