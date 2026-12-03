@@ -469,3 +469,52 @@ body.modal-open { overflow: hidden; }
 }
 .badge-verificado { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
 .modal-actualizado { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem; }
+
+/* =============================================
+   PÁGINAS DE RUBRO Y DE PROFESIONAL (generadas al publicar)
+   ============================================= */
+.pagina-estatica { background: var(--bg-color); color: var(--text-color); }
+.pagina-header { background: var(--header-grad); display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.9rem 1.25rem; border-bottom: 4px solid var(--primary-color); }
+.pagina-marca { color: white; font-weight: 700; font-size: 1.25rem; text-decoration: none; letter-spacing: -0.3px; }
+.pagina-buscar { color: white; text-decoration: none; font-size: 0.9rem; font-weight: 500; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); border-radius: 20px; padding: 0.45rem 0.9rem; white-space: nowrap; }
+.pagina-buscar:hover { background: rgba(255,255,255,0.22); }
+.pagina-contenido { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1.25rem 2.5rem; }
+.pagina-titulo { font-size: clamp(1.5rem, 5vw, 2.1rem); line-height: 1.2; margin: 0.4rem 0 0.6rem; color: var(--text-color); }
+.pagina-intro { color: var(--text-muted); margin-bottom: 1.5rem; max-width: 65ch; }
+.migas ol { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; padding: 0; margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--text-muted); }
+.migas li + li::before { content: '›'; margin-right: 0.35rem; }
+.migas a { color: var(--primary-color); text-decoration: none; }
+.migas a:hover { text-decoration: underline; }
+.tarjeta-enlace { color: inherit; text-decoration: none; }
+.tarjeta-enlace:hover { color: var(--primary-color); }
+.tarjeta-acciones { display: flex; gap: 0.6rem; margin-top: 1rem; flex-wrap: wrap; }
+.tarjeta-acciones .rounded-button { flex: 1; text-align: center; text-decoration: none; padding: 0.6rem 1rem; font-size: 0.9rem; }
+.btn-contacto { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.btn-contacto--grande { font-size: 1.05rem; padding: 0.9rem 1.5rem; }
+.perfil { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 20px; padding: 1.5rem; box-shadow: var(--shadow-sm); max-width: 720px; }
+.perfil .categoria-tag { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; color: var(--primary-color); text-decoration: none; }
+.perfil-acciones { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border-color); }
+.perfil-acciones .btn-contacto--grande { flex: 1 1 100%; }
+.perfil-acciones .btn-social { text-decoration: none; }
+.pagina-relacionados, .pagina-cta, .pagina-rubros { margin-top: 2.5rem; }
+.pagina-relacionados h2, .pagina-rubros h2 { font-size: 1.25rem; margin-bottom: 1rem; }
+.pagina-relacionados > p, .pagina-volver { margin-top: 1rem; }
+.pagina-relacionados > p a, .pagina-volver a { color: var(--primary-color); font-weight: 600; text-decoration: none; }
+.perfil .modal-sobre__titulo { font-size: 1rem; }
+.pagina-estatica .tarjeta-servicio h2 { padding-right: 0; }
+.pagina-cta { background: var(--card-bg); border: 2px dashed var(--border-color); border-radius: 16px; padding: 1.5rem; text-align: center; }
+.pagina-cta h2 { font-size: 1.2rem; margin-bottom: 0.4rem; }
+.pagina-cta p { color: var(--text-muted); margin-bottom: 1rem; }
+.pagina-cta .btn-cta-publicar, .pagina-404 .btn-cta-publicar { color: white; text-decoration: none; }
+.pagina-404 { text-align: center; padding: 3rem 0; }
+.pagina-404 .pagina-intro { margin: 0 auto 1.5rem; }
+.footer a { color: inherit; }
+
+/* Enlaces por rubro (portada y páginas de rubro) */
+.rubros-portada { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--border-color); }
+.rubros-portada h2 { font-size: 1.2rem; margin-bottom: 1rem; text-align: center; }
+.rubros-portada ul, .pagina-rubros ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+.pagina-rubros ul { justify-content: flex-start; }
+.rubros-portada a, .pagina-rubros a { display: inline-block; text-decoration: none; color: var(--text-color); background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 999px; padding: 0.4rem 0.9rem; font-size: 0.9rem; }
+.rubros-portada a:hover, .pagina-rubros a:hover { border-color: var(--primary-color); color: var(--primary-color); }
+.rubros-portada a span, .pagina-rubros a span { color: var(--text-muted); font-size: 0.8rem; }

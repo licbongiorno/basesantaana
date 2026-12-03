@@ -1,4 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+import { RUBROS, rubroCanonico, urlRubro, urlProfesional } from "./rubros.js";
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
@@ -186,6 +187,13 @@ function formatearWhatsapp(numero) {
     return limpio;
 }
 
+// Opciones del selector de rubro del formulario, desde la lista oficial
+(function poblarRubrosFormulario() {
+    const select = document.getElementById('categoria');
+    if (!select) return;
+    RUBROS.forEach(r => select.appendChild(new Option(r, r)));
+})();
+
 // Muestra debajo del campo a qué número van a escribir (o qué corregir)
 function actualizarAyudaWhatsapp() {
     const input = document.getElementById('whatsapp');
@@ -285,6 +293,7 @@ window.mostrarConfirm = function(mensaje, onAceptar) {
 // METADATOS SEO (título, descripción, canonical, Open Graph)
 // ==========================================
 const SITIO_URL = 'https://basesantaana.vercel.app/';
+const SITIO_ORIGEN = 'https://basesantaana.vercel.app';
 
 function metaSEO(selector) { return document.querySelector(selector); }
 
@@ -310,7 +319,7 @@ function seoListado() {
     return {
         titulo: `${rubro} en Villa Parque Santa Ana | Santa Ana Guía`,
         descripcion: `Profesionales de ${rubro} en Villa Parque Santa Ana, Córdoba. Contacto directo por WhatsApp.`,
-        url: `${SITIO_URL}?rubro=${encodeURIComponent(rubro)}`
+        url: SITIO_ORIGEN + urlRubro(rubroCanonico(rubro))
     };
 }
 
@@ -346,7 +355,7 @@ function inyectarSchemaGoogle(data) {
             "addressRegion": "Córdoba",
             "addressCountry": "AR"
         },
-        "url": window.location.href,
+        "url": SITIO_ORIGEN + urlProfesional(data.id, data.nombre),
         "sameAs": [
             data.instagram ? formatearEnlace(data.instagram, 'instagram') : null,
             data.facebook  ? formatearEnlace(data.facebook, 'facebook')   : null
@@ -529,7 +538,7 @@ async function mostrarDashboard() {
             div.innerHTML = `
                 <div>
                     <h3 class="item-dashboard__titulo">${sanitize(data.nombre)}</h3>
-                    <span class="item-dashboard__categoria">${sanitize(data.categoria)}</span>
+                    <span class="item-dashboard__categoria">${sanitize(rubroCanonico(data.categoria))}</span>
                     <span class="item-dashboard__stats">👁 ${Number(data.vistas) || 0} vistas | 💬 ${Number(data.clicsWhatsapp) || 0} clics en WA</span>
                 </div>
                 <div class="item-dashboard__acciones">
@@ -595,7 +604,7 @@ window.editarServicio = async function(id) {
             const data = docSnap.data();
             document.getElementById('titulo-formulario').innerText = "Editar Servicio";
             document.getElementById('nombre').value = data.nombre || '';
-            document.getElementById('categoria').value = data.categoria || '';
+            document.getElementById('categoria').value = data.categoria ? rubroCanonico(data.categoria) : '';
             document.getElementById('ubicacion').value = data.ubicacion || 'A domicilio';
             document.getElementById('whatsapp').value = data.whatsapp || '';
             actualizarAyudaWhatsapp();
@@ -746,7 +755,8 @@ window.toggleFavorito = async function(id) {
 };
 
 window.compartirAnuncio = function(id, nombre, categoria) {
-    const urlCompartir = `${window.location.origin}${window.location.pathname}?id=${id}`;
+    // Se comparte la página propia del profesional: trae su nombre e imagen en la vista previa de WhatsApp
+    const urlCompartir = `${window.location.origin}${urlProfesional(id, nombre)}`;
     if (navigator.share) {
         navigator.share({
             title: nombre,
@@ -791,7 +801,7 @@ window.abrirModal = function(id) {
     aplicarSEO({
         titulo: `${data.nombre} - ${data.categoria} en Santa Ana`,
         descripcion: `${data.nombre} — ${data.categoria} en Villa Parque Santa Ana. ${(data.descripcion || '').substring(0, 120)}...`,
-        url: `${SITIO_URL}?id=${encodeURIComponent(id)}`
+        url: SITIO_ORIGEN + urlProfesional(id, data.nombre)
     });
 
     const waNumero = formatearWhatsapp(data.whatsapp);
@@ -1083,9 +1093,11 @@ async function cargarServicios() {
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             data.id = docSnap.id;
+            data.categoriaOriginal = data.categoria || '';
+            data.categoria = rubroCanonico(data.categoria);
             
             const nombreNorm = quitarAcentos((data.nombre || "").toLowerCase());
-            const categoriaNorm = quitarAcentos((data.categoria || "").toLowerCase());
+            const categoriaNorm = quitarAcentos(`${data.categoria} ${data.categoriaOriginal}`.toLowerCase());
             const descripcionNorm = quitarAcentos((data.descripcion || "").toLowerCase());
             data.texto_normalizado = `${nombreNorm} ${categoriaNorm} ${descripcionNorm}`;
             
@@ -1125,7 +1137,7 @@ async function cargarServicios() {
                 </div>
 
                 <div class="card-footer-more">
-                    <a href="?id=${docSnap.id}" class="ver-mas-texto">
+                    <a href="${urlProfesional(docSnap.id, data.nombre)}" class="ver-mas-texto">
                         ➕ Ver más datos
                     </a>
                 </div>
@@ -1148,12 +1160,12 @@ async function cargarServicios() {
                 "@type": "ItemList",
                 "name": "Directorio de Profesionales - Santa Ana Guía",
                 "description": "Guía de servicios locales en Villa Parque Santa Ana, Córdoba",
-                "url": window.location.href,
+                "url": SITIO_URL,
                 "numberOfItems": datosParaEstado.length,
                 "itemListElement": datosParaEstado.map((item, index) => ({
                     "@type": "ListItem",
                     "position": index + 1,
-                    "url": `${window.location.origin}${window.location.pathname}?id=${item.id}`,
+                    "url": SITIO_ORIGEN + urlProfesional(item.id, item.nombre),
                     "name": item.nombre
                 }))
             });
@@ -1171,6 +1183,12 @@ async function cargarServicios() {
         
         poblarFiltroRubro(datosParaEstado);
         restaurarFiltrosDesdeURL(urlParams);
+
+        // Enlace "Publicar mi servicio gratis" desde las páginas de rubro
+        if (urlParams.get('publicar') === '1') {
+            history.replaceState(null, null, urlConParametros({ publicar: null }));
+            window.abrirPanelGestion();
+        }
 
         const idCompartido = urlParams.get('id');
         if (idCompartido) {
@@ -1258,7 +1276,7 @@ function poblarFiltroRubro(servicios) {
     if (!select) return;
     const conteo = {};
     servicios.forEach(s => { if (s.categoria) conteo[s.categoria] = (conteo[s.categoria] || 0) + 1; });
-    const rubros = Object.keys(conteo).sort((a, b) => a.localeCompare(b, 'es'));
+    const rubros = RUBROS.filter(r => conteo[r]);
     select.innerHTML = '';
     select.appendChild(new Option(`📋 Todos los rubros (${servicios.length})`, ''));
     rubros.forEach(r => select.appendChild(new Option(`${r} (${conteo[r]})`, r)));
@@ -1274,7 +1292,7 @@ function restaurarFiltrosDesdeURL(params) {
     if (btnFiltro) { btnFiltro.classList.add('active'); filtroActivo = filtro; }
 
     const select = document.getElementById('filtro-rubro');
-    const rubro = params.get('rubro') || '';
+    const rubro = params.get('rubro') ? rubroCanonico(params.get('rubro')) : '';
     if (select && rubro && [...select.options].some(o => o.value === rubro)) {
         select.value = rubro; rubroActivo = rubro; select.classList.add('active');
     }
