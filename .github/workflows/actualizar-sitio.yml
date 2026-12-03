@@ -1,0 +1,30 @@
+# Regenera las páginas de rubro y de profesional una vez por día, para que
+# los anuncios nuevos o editados aparezcan en Google sin tener que publicar
+# cambios de código. Llama a un "Deploy Hook" de Vercel.
+#
+# Configuración (una sola vez):
+#   1. Vercel → proyecto → Settings → Git → Deploy Hooks → crear uno para "main".
+#   2. GitHub → repositorio → Settings → Secrets and variables → Actions →
+#      New repository secret: nombre VERCEL_DEPLOY_HOOK, valor = la URL del hook.
+name: Actualizar páginas del sitio
+
+on:
+  schedule:
+    - cron: '17 9 * * *'   # todos los días a las 6:17 (hora de Córdoba)
+  workflow_dispatch:        # también se puede correr a mano desde la pestaña Actions
+
+permissions: {}
+
+jobs:
+  regenerar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pedir a Vercel que vuelva a generar el sitio
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::Falta el secreto VERCEL_DEPLOY_HOOK (ver instrucciones al principio de este archivo)."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "Listo: Vercel está regenerando el sitio."
