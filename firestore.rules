@@ -71,6 +71,19 @@ service cloud.firestore {
     }
 
     // ==========================================
+    // BÚSQUEDAS SIN RESULTADO (qué rubros faltan)
+    // La web solo puede agregar registros; nadie puede leerlos ni
+    // modificarlos desde el sitio. Se consultan en la consola de Firebase.
+    // ==========================================
+    match /busquedas_sin_resultado/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['termino', 'fecha'])
+                    && request.resource.data.termino is string
+                    && request.resource.data.termino.size() >= 3
+                    && request.resource.data.termino.size() <= 60
+                    && request.resource.data.fecha == request.time;
+    }
+
+    // ==========================================
     // USUARIOS (favoritos)
     // ==========================================
     match /usuarios/{userId} {

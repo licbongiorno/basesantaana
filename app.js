@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 // ==========================================
@@ -52,7 +52,11 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+// Igual que getAuth(), pero sin cargar al inicio el iframe de Google (~130 KB):
+// el "resolver" del popup se pasa recién al tocar "Continuar con Google".
+const auth = initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence]
+});
 const provider = new GoogleAuthProvider();
 
 // ==========================================
@@ -299,6 +303,28 @@ function aplicarSEO({ titulo, descripcion, url }) {
     metaSEO('meta[property="og:url"]')?.setAttribute('content', url);
 }
 
+// SEO del listado: si hay un rubro elegido, la página "es" ese rubro
+function seoListado() {
+    const rubro = new URLSearchParams(window.location.search).get('rubro');
+    if (!rubro) return SEO_ORIGINAL;
+    return {
+        titulo: `${rubro} en Villa Parque Santa Ana | Santa Ana Guía`,
+        descripcion: `Profesionales de ${rubro} en Villa Parque Santa Ana, Córdoba. Contacto directo por WhatsApp.`,
+        url: `${SITIO_URL}?rubro=${encodeURIComponent(rubro)}`
+    };
+}
+
+// Devuelve la URL actual cambiando solo los parámetros indicados (null = quitar)
+function urlConParametros(cambios) {
+    const params = new URLSearchParams(window.location.search);
+    for (const [clave, valor] of Object.entries(cambios)) {
+        if (valor === null || valor === undefined || valor === '') params.delete(clave);
+        else params.set(clave, valor);
+    }
+    const qs = params.toString();
+    return window.location.pathname + (qs ? `?${qs}` : '');
+}
+
 // ==========================================
 // FUNCIÓN SEO PARA GOOGLE (JSON-LD)
 // ==========================================
@@ -439,7 +465,7 @@ onAuthStateChanged(auth, async (user) => {
 const btnLogin = document.getElementById('btn-login');
 if(btnLogin) {
     btnLogin.addEventListener('click', async () => {
-        try { await signInWithPopup(auth, provider); } catch (e) { mostrarToast("⚠️ Error al iniciar sesión."); }
+        try { await signInWithPopup(auth, provider, browserPopupRedirectResolver); } catch (e) { mostrarToast("⚠️ Error al iniciar sesión."); }
     });
 }
 
@@ -744,6 +770,14 @@ const modalBody = document.getElementById('modal-body');
 
 let focoAntesDelModal = null;
 
+// "Datos actualizados en marzo de 2026" a partir del timestamp de Firestore
+function textoActualizado(data) {
+    const ts = data && data.ultimaActualizacion;
+    const fecha = ts && typeof ts.toDate === 'function' ? ts.toDate() : null;
+    if (!fecha || isNaN(fecha)) return '';
+    return `Datos actualizados en ${fecha.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}`;
+}
+
 window.abrirModal = function(id) {
     const data = EstadoDirectorio.getServicio(id);
     if (!data) return;
@@ -751,7 +785,7 @@ window.abrirModal = function(id) {
     const docRef = doc(db, "servicios", id);
     updateDoc(docRef, { vistas: increment(1) }).catch(() => {});
 
-    history.pushState(null, null, `?id=${id}`);
+    history.pushState(null, null, urlConParametros({ id }));
     inyectarSchemaGoogle(data);
 
     aplicarSEO({
@@ -767,6 +801,7 @@ window.abrirModal = function(id) {
     const mensajeWA = encodeURIComponent(`Hola ${data.nombre}, vi tu anuncio de ${data.categoria} en el Directorio de Santa Ana. Quería hacerte una consulta...`);
 
     let badgesHTML = "";
+    if (data.verificado === true) badgesHTML += `<span class="badge badge-verificado">✔ VERIFICADO</span>`;
     if (esDestacado) badgesHTML += `<span class="badge badge-destacado">DESTACADO</span>`;
     if (data.urgencias)  badgesHTML += `<span class="badge badge-red">URGENCIAS 24H</span>`;
     if (data.presupuesto) badgesHTML += `<span class="badge badge-blue">PRESUPUESTO SIN CARGO</span>`;
@@ -803,6 +838,7 @@ window.abrirModal = function(id) {
 
             <div class="info-extra info-extra--modal">
                 <p class="modal-dato"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
+                ${textoActualizado(data) ? `<p class="modal-actualizado">${textoActualizado(data)}</p>` : ''}
             </div>
 
             ${redesHTML}
@@ -836,16 +872,16 @@ window.abrirModal = function(id) {
 
 window.cerrarModalPerfil = function({ sinPushState = false } = {}) {
     if (!modalPerfil) return;
-    aplicarSEO(SEO_ORIGINAL);
     modalPerfil.classList.remove('active');
     document.body.classList.remove('modal-open');
     setTimeout(() => { modalPerfil.classList.add('hidden'); }, 300);
     devolverFoco(focoAntesDelModal);
     focoAntesDelModal = null;
     
-    if (!sinPushState && window.location.search.includes('id=')) {
-        history.pushState(null, null, window.location.pathname);
+    if (!sinPushState && new URLSearchParams(window.location.search).has('id')) {
+        history.pushState(null, null, urlConParametros({ id: null }));
     }
+    aplicarSEO(seoListado());
 };
 
 const btnCerrarModal = document.getElementById('btn-cerrar-modal');
@@ -1082,7 +1118,7 @@ async function cargarServicios() {
                 </div>
 
                 <div class="categoria-tag">${sanitize(data.categoria)}</div>
-                <h2 class="titulo-con-margen">${sanitize(data.nombre)}</h2>
+                <h2 class="titulo-con-margen">${sanitize(data.nombre)}${data.verificado === true ? '<span class="sello-verificado" role="img" aria-label="Perfil verificado" title="Perfil verificado">✔</span>' : ''}</h2>
                 <p class="descripcion">${sanitize(data.descripcion)}</p>
                 <div class="info-extra">
                     <span>📍 ${sanitize(data.ubicacion || 'Consultar')}</span>
@@ -1133,18 +1169,16 @@ async function cargarServicios() {
 
         const urlParams = new URLSearchParams(window.location.search);
         
-        const idCompartido = urlParams.get('id');
-        if (idCompartido && EstadoDirectorio.getServicio(idCompartido)) {
-            abrirModal(idCompartido);
-        }
+        poblarFiltroRubro(datosParaEstado);
+        restaurarFiltrosDesdeURL(urlParams);
 
-        const categoriaBuscada = urlParams.get('categoria');
-        if (categoriaBuscada) {
-            document.title = `${categoriaBuscada.charAt(0).toUpperCase() + categoriaBuscada.slice(1)} en Santa Ana Guía`;
-            const buscador = document.getElementById('buscador');
-            if (buscador) {
-                buscador.value = categoriaBuscada;
-                aplicarFiltros();
+        const idCompartido = urlParams.get('id');
+        if (idCompartido) {
+            if (EstadoDirectorio.getServicio(idCompartido)) {
+                abrirModal(idCompartido);
+            } else {
+                history.replaceState(null, null, urlConParametros({ id: null }));
+                mostrarToast("Ese perfil ya no está disponible.");
             }
         }
 
@@ -1174,12 +1208,14 @@ function aplicarFiltros() {
             servicio.texto_normalizado.includes(termino)
         );
         
+        const coincideRubro = !rubroActivo || servicio.categoria === rubroActivo;
+
         let coincideFiltroRapido = true;
         if (filtroActivo === 'urgencias') coincideFiltroRapido = servicio.urgencias === true;
         if (filtroActivo === 'online')    coincideFiltroRapido = (servicio.ubicacion || "").toLowerCase().includes('online');
         if (filtroActivo === 'domicilio') coincideFiltroRapido = (servicio.ubicacion || "").toLowerCase().includes('domicilio');
         
-        if ((coincideTexto || terminosBusqueda.length === 0) && coincideFiltroRapido) {
+        if ((coincideTexto || terminosBusqueda.length === 0) && coincideFiltroRapido && coincideRubro) {
             tarjeta.classList.remove('hidden');
             tarjetasVisibles++;
         } else {
@@ -1195,6 +1231,74 @@ function aplicarFiltros() {
             msjSinResultados.classList.add('hidden');
         }
     }
+
+    // Guardar los filtros en la URL (sin crear entradas nuevas en el historial)
+    history.replaceState(null, null, urlConParametros({
+        q: buscador ? buscador.value.trim() : '',
+        filtro: filtroActivo,
+        rubro: rubroActivo,
+        categoria: null // parámetro viejo, reemplazado por "q"
+    }));
+    if (!new URLSearchParams(window.location.search).has('id')) aplicarSEO(seoListado());
+
+    clearTimeout(timeoutRegistroBusqueda);
+    if (tarjetasVisibles === 0 && tarjetas.length > 0 && textoBusqueda.length >= 3) {
+        timeoutRegistroBusqueda = setTimeout(() => registrarBusquedaSinResultados(textoBusqueda), 2000);
+    }
+}
+
+// ==========================================
+// FILTRO POR RUBRO Y FILTROS EN LA URL
+// ==========================================
+let rubroActivo = "";
+let timeoutRegistroBusqueda;
+
+function poblarFiltroRubro(servicios) {
+    const select = document.getElementById('filtro-rubro');
+    if (!select) return;
+    const conteo = {};
+    servicios.forEach(s => { if (s.categoria) conteo[s.categoria] = (conteo[s.categoria] || 0) + 1; });
+    const rubros = Object.keys(conteo).sort((a, b) => a.localeCompare(b, 'es'));
+    select.innerHTML = '';
+    select.appendChild(new Option(`📋 Todos los rubros (${servicios.length})`, ''));
+    rubros.forEach(r => select.appendChild(new Option(`${r} (${conteo[r]})`, r)));
+}
+
+function restaurarFiltrosDesdeURL(params) {
+    const buscador = document.getElementById('buscador');
+    const q = params.get('q') || params.get('categoria') || '';
+    if (buscador && q) buscador.value = q;
+
+    const filtro = params.get('filtro') || '';
+    const btnFiltro = filtro && document.querySelector(`.filter-btn[data-filter="${CSS.escape(filtro)}"]`);
+    if (btnFiltro) { btnFiltro.classList.add('active'); filtroActivo = filtro; }
+
+    const select = document.getElementById('filtro-rubro');
+    const rubro = params.get('rubro') || '';
+    if (select && rubro && [...select.options].some(o => o.value === rubro)) {
+        select.value = rubro; rubroActivo = rubro; select.classList.add('active');
+    }
+
+    if (q || filtroActivo || rubroActivo) aplicarFiltros();
+}
+
+const selectRubro = document.getElementById('filtro-rubro');
+if (selectRubro) {
+    selectRubro.addEventListener('change', () => {
+        rubroActivo = selectRubro.value;
+        selectRubro.classList.toggle('active', !!rubroActivo);
+        aplicarFiltros();
+    });
+}
+
+// Registra (una vez por sesión y término) lo que la gente busca y no encuentra,
+// para saber qué rubros faltan. Solo se puede escribir; se lee desde la consola de Firebase.
+const busquedasRegistradas = new Set();
+function registrarBusquedaSinResultados(termino) {
+    const t = termino.slice(0, 60);
+    if (busquedasRegistradas.has(t)) return;
+    busquedasRegistradas.add(t);
+    addDoc(collection(db, "busquedas_sin_resultado"), { termino: t, fecha: serverTimestamp() }).catch(() => {});
 }
 
 let timeoutBusqueda;
