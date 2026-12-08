@@ -35,6 +35,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://firestore.googleapis.com">
+    <link rel="preload" as="image" href="img/logo-texto.png" fetchpriority="high">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js">
     <!-- La fuente se carga sin bloquear el primer dibujo de la página -->
@@ -115,6 +116,7 @@
             <div id="mensaje-sin-resultados" class="hidden sin-resultados" role="status">
                 <p class="sin-resultados__titulo">🧐 <strong>¡Ups! No hay nadie registrado con esa búsqueda todavía.</strong></p>
                 <p>Si conocés a alguien, ¡avisale que puede sumarse gratis en 2 minutos!</p>
+                <a id="btn-invitar" class="btn-whatsapp rounded-button btn-invitar" href="#" target="_blank" rel="noopener noreferrer">💬 Invitar por WhatsApp</a>
             </div>
         </div>
 

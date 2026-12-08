@@ -71,6 +71,18 @@ export const urlRubro = (rubro) => `/rubro/${slugify(rubro)}`;
 // página 404 todavía puede encontrarlo y redirigir.
 export const urlProfesional = (id, nombre) => `/profesional/${slugify(nombre, 50)}-${id}`;
 
+// Mensaje para invitar por WhatsApp a alguien de un rubro (o de lo que se buscó).
+// Sin número de destino: WhatsApp deja elegir a quién mandarlo.
+export function enlaceInvitacion(queHace, { yaHay = false } = {}) {
+    const que = String(queHace || '').trim();
+    const texto = que && yaHay
+        ? `¡Hola! En Santa Ana Guía, la guía de servicios de Villa Parque Santa Ana, los vecinos buscan "${que.toLowerCase()}". Si trabajás en eso, sumate gratis en 2 minutos y que te encuentren: https://basesantaana.vercel.app/?publicar=1`
+        : que
+        ? `¡Hola! En Santa Ana Guía, la guía de servicios de Villa Parque Santa Ana, los vecinos están buscando "${que.toLowerCase()}" y todavía no hay nadie. ¿Lo hacés vos o conocés a alguien? Publicar es gratis y lleva 2 minutos: https://basesantaana.vercel.app/?publicar=1`
+        : `¡Hola! ¿Ofrecés algún servicio en Villa Parque Santa Ana? Sumate gratis a Santa Ana Guía, la guía de servicios del barrio, en 2 minutos: https://basesantaana.vercel.app/?publicar=1`;
+    return `https://wa.me/?text=${encodeURIComponent(texto)}`;
+}
+
 // Saca el id de una dirección /profesional/<nombre>-<id>
 export function idDesdeUrlProfesional(ruta) {
     const m = /^\/profesional\/(?:.*-)?([A-Za-z0-9]{15,40})\/?$/.exec(ruta || '');

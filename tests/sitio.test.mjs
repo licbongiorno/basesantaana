@@ -67,6 +67,8 @@ try {
     await p.fill('#buscador', 'zzzzzz-nada');
     await p.waitForTimeout(500);
     ok(await p.locator('.tarjeta-servicio[data-id]:visible').count() === 0, 'búsqueda: sin coincidencias no muestra tarjetas');
+    const invitar = await p.getAttribute('#btn-invitar', 'href');
+    ok(invitar.startsWith('https://wa.me/?text=') && decodeURIComponent(invitar).includes('zzzzzz-nada'), 'búsqueda: sin resultados ofrece invitar por WhatsApp con lo buscado');
     await p.fill('#buscador', '');
 
     // Perfil en la guía + aviso de dato incorrecto

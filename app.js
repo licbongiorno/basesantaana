@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { RUBROS, rubroCanonico, urlRubro, urlProfesional } from "./rubros.js";
+import { RUBROS, rubroCanonico, urlRubro, urlProfesional, enlaceInvitacion } from "./rubros.js";
 // Firestore "lite": un tercio del tamaño de la versión completa. No trae caché
 // offline propia; la reemplaza la copia de la lista que se guarda en este navegador.
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
@@ -17,19 +17,21 @@ import { activarAppCheck } from "./appcheck.js";
 
     const quitar = () => splash.remove();
 
-    // Si ya se vio en esta sesión (o hay un perfil compartido), no se muestra de nuevo
+    // Se muestra en la primera visita del día (o de la sesión, si el navegador
+    // no guarda datos). Con un perfil compartido se va directo al perfil.
+    const hoy = new Date().toLocaleDateString('en-CA');
     let yaVisto = false;
-    try { yaVisto = sessionStorage.getItem('splashVisto') === '1'; } catch (e) {}
+    try { yaVisto = sessionStorage.getItem('splashVisto') === '1' || localStorage.getItem('splashDia') === hoy; } catch (e) {}
     if (yaVisto || new URLSearchParams(window.location.search).has('id')) {
         quitar();
         return;
     }
-    try { sessionStorage.setItem('splashVisto', '1'); } catch (e) {}
+    try { sessionStorage.setItem('splashVisto', '1'); localStorage.setItem('splashDia', hoy); } catch (e) {}
 
     const inicio = Date.now();
     // Mínimo: lo que tarda la animación del logo en completarse (ver style.css)
     const animacionReducida = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const MIN_MS = animacionReducida ? 600 : 2300, MAX_MS = 3500;
+    const MIN_MS = animacionReducida ? 500 : 1300, MAX_MS = 2800;
     let ocultado = false;
 
     const ocultar = () => {
@@ -1481,6 +1483,9 @@ function aplicarFiltros() {
     if (msjSinResultados) {
         if (tarjetasVisibles === 0 && tarjetas.length > 0) { 
             msjSinResultados.classList.remove('hidden');
+            // Invitación con lo que se buscó (o el rubro elegido)
+            const btnInvitar = document.getElementById('btn-invitar');
+            if (btnInvitar) btnInvitar.href = enlaceInvitacion((buscador && buscador.value.trim()) || rubroActivo);
         } else {
             msjSinResultados.classList.add('hidden');
         }

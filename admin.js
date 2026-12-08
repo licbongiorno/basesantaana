@@ -35,6 +35,13 @@ try { if (localStorage.getItem('theme') === 'dark') document.documentElement.set
 const esc = (s) => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
 const num = (n) => Number(n) || 0;
 const NOMBRE_MOTIVO = Object.fromEntries(MOTIVOS);
+// Enlace de WhatsApp a un número guardado (10 dígitos argentinos → +54 9 ...)
+function enlaceWhatsapp(numero, texto) {
+    let n = String(numero || '').replace(/\D/g, '');
+    if (n.length === 10) n = '549' + n;
+    return `https://wa.me/${n}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`;
+}
+
 const fecha = (ts) => { const f = ts?.toDate?.(); return f ? f.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 
 let temporizador = null;
@@ -102,11 +109,13 @@ async function panel(usuario) {
     contenido.innerHTML = `
         <p class="adm-ayuda">Entraste como <strong>${esc(usuario.email || '')}</strong> · <button id="adm-salir" class="adm-boton adm-boton--suave">Cerrar sesión</button></p>
         <section class="adm-seccion" id="adm-avisos"></section>
+        <section class="adm-seccion" id="adm-viejos"></section>
         <section class="adm-seccion" id="adm-busquedas"></section>
         <section class="adm-seccion" id="adm-perfiles"></section>`;
     document.getElementById('adm-salir').addEventListener('click', () => signOut(auth));
 
     pintarAvisos(snapAvisos.docs);
+    pintarViejos();
     pintarBusquedas(snapBusquedas.docs);
     pintarPerfiles();
 }
@@ -130,7 +139,7 @@ function pintarAvisos(docs) {
                     ${avisos.map(a => `<div class="adm-aviso">${esc(NOMBRE_MOTIVO[a.motivo] || a.motivo)}${a.detalle ? `: “${esc(a.detalle)}”` : ''} <small>· ${fecha(a.fecha)}</small></div>`).join('')}
                 </div>
                 <div class="adm-item__acciones">
-                    ${p?.whatsapp ? `<a class="adm-boton adm-boton--suave" href="https://wa.me/${esc(p.whatsapp.length === 10 ? '549' + p.whatsapp : p.whatsapp)}" target="_blank" rel="noopener">💬 Escribirle</a>` : ''}
+                    ${p?.whatsapp ? `<a class="adm-boton adm-boton--suave" href="${esc(enlaceWhatsapp(p.whatsapp, `Hola ${p.nombre}! Te escribo de Santa Ana Guía 👋 Un vecino nos avisó que algún dato de tu anuncio podría estar desactualizado. ¿Nos confirmás que tu WhatsApp y tus datos siguen vigentes? Tu perfil: ${location.origin}${urlProfesional(p.id, p.nombre)}`))}" target="_blank" rel="noopener">💬 Escribirle</a>` : ''}
                     <button class="adm-boton adm-resolver">✔ Resuelto</button>
                 </div>
             </div>`;
@@ -158,6 +167,48 @@ function pintarAvisos(docs) {
             aviso('⚠️ No se pudo guardar.');
         }
     });
+}
+
+// Perfiles sin actualizar hace más de un año: escribirles para reactivarlos.
+// "Ya le escribí" se recuerda en este navegador durante 60 días.
+const CLAVE_CONTACTADOS = 'adminContactados';
+const leerContactados = () => { try { return JSON.parse(localStorage.getItem(CLAVE_CONTACTADOS) || '{}'); } catch (e) { return {}; } };
+function pintarViejos() {
+    const caja = document.getElementById('adm-viejos');
+    const unAnio = Date.now() - 365 * 864e5, sesentaDias = 60 * 864e5;
+    const contactados = leerContactados();
+    const viejos = [...perfiles.values()]
+        .filter(p => { const f = p.ultimaActualizacion?.toDate?.(); return !f || f.getTime() < unAnio; })
+        .sort((a, b) => (a.ultimaActualizacion?.toMillis?.() || 0) - (b.ultimaActualizacion?.toMillis?.() || 0));
+    const pendientes = viejos.filter(p => !(contactados[p.id] && Date.now() - contactados[p.id] < sesentaDias));
+
+    const mensaje = (p) => `Hola ${p.nombre}! Te escribo de Santa Ana Guía 👋 Tu anuncio${rubroCanonico(p.categoria) === 'Otros' ? '' : ` de ${rubroCanonico(p.categoria).toLowerCase()}`} sigue publicado y la gente lo ve: ${location.origin}${urlProfesional(p.id, p.nombre)}\n\n¿Tus datos siguen vigentes? Si querés, ahora podés sumar tus días y horarios y tu zona de trabajo, y descargar un código QR para tus volantes: entrá a la guía, tocá 👤 Mi perfil y después Editar. ¡Gracias!`;
+
+    caja.innerHTML = `
+        <h2>🕰️ Perfiles para reactivar (${pendientes.length})</h2>
+        <p class="adm-ayuda">No se actualizan hace más de un año. "💬 Escribirle" abre WhatsApp con el mensaje listo; después tocá "Ya le escribí" y desaparece de la lista por 60 días.${viejos.length - pendientes.length ? ` (${viejos.length - pendientes.length} ya contactados)` : ''}</p>
+        ${pendientes.map(p => `
+            <div class="adm-item" data-id="${esc(p.id)}">
+                <div class="adm-item__datos">
+                    <div class="adm-item__nombre"><a href="${urlProfesional(p.id, p.nombre)}" target="_blank" rel="noopener">${esc(p.nombre)}</a></div>
+                    <div class="adm-item__sub">${esc(rubroCanonico(p.categoria))} · ${p.ultimaActualizacion ? `actualizado el ${fecha(p.ultimaActualizacion)}` : 'sin fecha de actualización'}</div>
+                </div>
+                <div class="adm-item__acciones">
+                    ${p.whatsapp ? `<a class="adm-boton" href="${esc(enlaceWhatsapp(p.whatsapp, mensaje(p)))}" target="_blank" rel="noopener">💬 Escribirle</a>` : ''}
+                    <button class="adm-boton adm-boton--suave adm-contactado">✔ Ya le escribí</button>
+                </div>
+            </div>`).join('') || '<p>Todos los perfiles están al día. 🎉</p>'}`;
+
+    caja.onclick = (e) => {
+        const boton = e.target.closest('.adm-contactado');
+        if (!boton) return;
+        const item = boton.closest('.adm-item');
+        const lista = leerContactados();
+        lista[item.dataset.id] = Date.now();
+        try { localStorage.setItem(CLAVE_CONTACTADOS, JSON.stringify(lista)); } catch (err) {}
+        item.remove();
+        aviso('✔ Anotado');
+    };
 }
 
 // Qué busca la gente y no encuentra

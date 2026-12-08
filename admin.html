@@ -24,6 +24,9 @@
         .adm-boton--suave { background: var(--input-bg); color: var(--text-color); border: 1px solid var(--border-color); }
         .adm-boton--peligro { background: #dc2626; color: #fff; }
         .adm-boton:disabled { opacity: 0.6; cursor: wait; }
+        .adm a.adm-boton { color: #fff; display: inline-block; }
+        [data-theme="dark"] .adm a.adm-boton { color: #0f172a; }
+        .adm a.adm-boton--suave { color: var(--text-color); }
         .adm-item { border-top: 1px solid var(--border-color); padding: 0.9rem 0; display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
         .adm-item:first-of-type { border-top: none; }
         .adm-item__datos { flex: 1 1 280px; min-width: 0; }

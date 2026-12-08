@@ -12,7 +12,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional } from '../rubros.js';
+import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional, enlaceInvitacion } from '../rubros.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(RAIZ, 'dist');
@@ -197,6 +197,7 @@ ${ordenados.map(tarjeta).join('\n')}
             <h2>¿Trabajás en ${esc(rubro.toLowerCase())}?</h2>
             <p>Publicá tu servicio gratis en 2 minutos y que los vecinos te encuentren.</p>
             <a class="rounded-button btn-cta-publicar" href="/?publicar=1">Publicar mi servicio gratis</a>
+            <p class="pagina-cta__invitar">¿Conocés a alguien de ${esc(rubro.toLowerCase())}? <a href="${esc(enlaceInvitacion(rubro, { yaHay: true }))}" target="_blank" rel="noopener noreferrer">💬 Invitalo por WhatsApp</a></p>
         </section>
         ${otros.length ? `<nav class="pagina-rubros" aria-label="Otros rubros"><h2>Otros rubros</h2><ul>${otros.map(r => `<li><a href="${esc(urlRubro(r))}">${esc(r)} <span>(${conteo[r]})</span></a></li>`).join('')}</ul></nav>` : ''}`;
     return pagina({
@@ -296,10 +297,16 @@ ${urls.map(u => `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod
 
 // Enlaces por rubro en la portada (sirven a Google para descubrir las páginas)
 function enlacesPortada(rubrosConDatos, conteo) {
+    const faltan = RUBROS.filter(r => r !== 'Otros' && !conteo[r]);
     return `<nav class="rubros-portada" aria-label="Profesionales por rubro">
             <h2>Buscá por rubro</h2>
             <ul>${rubrosConDatos.map(r => `<li><a href="${esc(urlRubro(r))}">${esc(r)} <span>(${conteo[r]})</span></a></li>`).join('')}</ul>
-        </nav>`;
+        </nav>
+        ${faltan.length ? `<section class="rubros-faltan" aria-labelledby="rubros-faltan-titulo">
+            <h2 id="rubros-faltan-titulo">Todavía faltan en la guía</h2>
+            <p>¿Conocés a alguien que trabaje en alguno de estos rubros? Tocá el rubro y mandale la invitación por WhatsApp.</p>
+            <ul>${faltan.map(r => `<li><a href="${esc(enlaceInvitacion(r))}" target="_blank" rel="noopener noreferrer">💬 ${esc(r)}</a></li>`).join('')}</ul>
+        </section>` : ''}`;
 }
 
 // ---------- Generación ----------
