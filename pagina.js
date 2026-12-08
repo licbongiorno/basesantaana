@@ -50,6 +50,36 @@ if (idPerfil) {
     if (document.readyState === 'complete') contarVista(); else window.addEventListener('load', contarVista, { once: true });
 }
 
+// Avisar un dato incorrecto (la ventanita se baja recién al tocar el botón)
+document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-reportar-id]');
+    if (!btn) return;
+    const id = btn.dataset.reportarId;
+    const { abrirReporte } = await import('/reportar.js');
+    abrirReporte({
+        id,
+        nombre: btn.dataset.nombre || document.title,
+        aviso: avisar,
+        enviar: async ({ motivo, detalle }) => {
+            const { db, fs } = await firestore();
+            await fs.addDoc(fs.collection(db, 'reportes'), {
+                servicioId: id, motivo, ...(detalle ? { detalle } : {}), fecha: fs.serverTimestamp()
+            });
+            sumar(id, 'reportes');
+        }
+    });
+});
+
+// Mensaje breve abajo de la pantalla
+function avisar(texto) {
+    const t = document.createElement('div');
+    t.className = 'aviso-pagina';
+    t.setAttribute('role', 'status');
+    t.textContent = texto;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+}
+
 // Compartir el perfil
 const btnCompartir = document.querySelector('.btn-compartir-pagina');
 if (btnCompartir) {

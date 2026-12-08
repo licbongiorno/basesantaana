@@ -64,7 +64,8 @@ service cloud.firestore {
                     && datosValidos();
 
       // Contadores públicos: cualquier visitante puede sumar 1 vista o 1 clic
-      allow update: if sumaUno('vistas') || sumaUno('clicsWhatsapp');
+      // y avisar que un dato está mal (suma 1 a "reportes")
+      allow update: if sumaUno('vistas') || sumaUno('clicsWhatsapp') || sumaUno('reportes');
 
       // Borrar: solo el dueño
       allow delete: if esDueno();
@@ -80,6 +81,22 @@ service cloud.firestore {
                     && request.resource.data.termino is string
                     && request.resource.data.termino.size() >= 3
                     && request.resource.data.termino.size() <= 60
+                    && request.resource.data.fecha == request.time;
+    }
+
+    // ==========================================
+    // AVISOS DE DATOS INCORRECTOS
+    // Cualquier visitante puede avisar que un perfil tiene un dato mal.
+    // Solo se pueden agregar; se leen en la consola de Firebase.
+    // ==========================================
+    match /reportes/{id} {
+      allow create: if request.resource.data.keys().hasAll(['servicioId', 'motivo', 'fecha'])
+                    && request.resource.data.keys().hasOnly(['servicioId', 'motivo', 'detalle', 'fecha'])
+                    && request.resource.data.servicioId is string
+                    && exists(/databases/$(database)/documents/servicios/$(request.resource.data.servicioId))
+                    && request.resource.data.motivo in ['whatsapp', 'no-trabaja', 'datos', 'otro']
+                    && (!('detalle' in request.resource.data)
+                        || (request.resource.data.detalle is string && request.resource.data.detalle.size() <= 300))
                     && request.resource.data.fecha == request.time;
     }
 

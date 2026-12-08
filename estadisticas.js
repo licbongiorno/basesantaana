@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { RUBROS, rubroCanonico, urlProfesional } from "./rubros.js";
 
 // Misma configuración pública que app.js
@@ -57,6 +57,7 @@ async function cargar() {
         return !f || f.getTime() < unAnio;
     });
     const verificados = perfiles.filter(p => p.verificado === true).length;
+    const conAvisos = perfiles.filter(p => num(p.reportes) > 0).sort((a, b) => num(b.reportes) - num(a.reportes));
 
     contenido.innerHTML = `
         <div class="est-kpis">
@@ -77,6 +78,16 @@ async function cargar() {
                 { titulo: 'WhatsApp', valor: r => fmt(r.clics), num: true },
                 { titulo: 'Contacto / vista', valor: r => pct(r.clics, r.vistas), num: true },
             ], rubros)}
+        </section>
+
+        <section class="est-seccion">
+            <h2>Avisos de datos incorrectos: ${fmt(conAvisos.length)} ${conAvisos.length === 1 ? 'perfil' : 'perfiles'}</h2>
+            <p class="est-ayuda">Vecinos que avisaron que un WhatsApp no anda, que alguien ya no trabaja o que hay datos equivocados. El motivo y el detalle de cada aviso están en la colección <strong>reportes</strong> de la consola de Firebase. Cuando lo resuelvas, podés poner <strong>reportes</strong> en 0 en el perfil.</p>
+            ${conAvisos.length ? tabla([
+                { titulo: 'Profesional', valor: p => `<a href="${urlProfesional(p.id, p.nombre)}">${esc(p.nombre)}</a>`, clase: 'nombre' },
+                { titulo: 'Rubro', valor: p => esc(p.categoria) },
+                { titulo: 'Avisos', valor: p => fmt(num(p.reportes)), num: true },
+            ], conAvisos) : '<p>No hay avisos. 🎉</p>'}
         </section>
 
         <section class="est-seccion">

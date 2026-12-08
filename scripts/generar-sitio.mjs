@@ -21,7 +21,7 @@ const PROYECTO = 'directorio-santa-ana';
 const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
 const LUGAR = 'Villa Parque Santa Ana';
 
-const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'reportar.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
     'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
 const CARPETAS = ['img'];
 
@@ -232,6 +232,7 @@ function paginaProfesional(p, delMismoRubro) {
                 ${fb ? `<a class="btn-social btn-fb" href="${esc(fb)}" target="_blank" rel="noopener noreferrer">Facebook</a>` : ''}
                 <button type="button" class="btn-modal-action btn-compartir-pagina" data-titulo="${esc(p.nombre)}">📤 Compartir</button>
             </div>
+            <button type="button" class="btn-reportar" data-reportar-id="${esc(p.id)}" data-nombre="${esc(p.nombre)}">⚠️ Avisar un dato incorrecto</button>
         </article>
         ${otros.length ? `<section class="pagina-relacionados">
             <h2>Más profesionales de ${esc(p.rubro.toLowerCase())}</h2>

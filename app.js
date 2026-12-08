@@ -1,7 +1,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { RUBROS, rubroCanonico, urlRubro, urlProfesional } from "./rubros.js";
-import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+// Firestore "lite": un tercio del tamaño de la versión completa. No trae caché
+// offline propia; la reemplaza la copia de la lista que se guarda en este navegador.
+import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
+import { abrirReporte } from "./reportar.js";
 
 // ==========================================
 // SPLASH SCREEN — fade-out a los 2.5s
@@ -53,19 +55,46 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-// Igual que getAuth(), pero sin cargar al inicio el iframe de Google (~130 KB):
-// el "resolver" del popup se pasa recién al tocar "Continuar con Google".
-const auth = initializeAuth(app, {
-    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence]
-});
-const provider = new GoogleAuthProvider();
+const db = getFirestore(app);
 
 // ==========================================
-// CONFIGURACIÓN Y CACHÉ OFFLINE (Modo v10+)
+// INICIO DE SESIÓN BAJO DEMANDA
+// La mayoría de la gente solo mira profesionales, así que el módulo de
+// inicio de sesión (~40 KB) se baja recién cuando hace falta: al abrir
+// "Publicar" o si este navegador ya tenía una sesión iniciada.
 // ==========================================
-const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-});
+const CLAVE_SESION = 'sesionIniciada';
+let authPromesa = null;
+let authMod = null;
+let auth = null;
+
+function cargarAuth() {
+    authPromesa ??= import("https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js").then((m) => {
+        authMod = m;
+        // Igual que getAuth(), pero sin cargar al inicio el iframe de Google (~130 KB):
+        // el "resolver" del popup se pasa recién al tocar "Continuar con Google".
+        auth = m.initializeAuth(app, {
+            persistence: [m.indexedDBLocalPersistence, m.browserLocalPersistence, m.browserSessionPersistence]
+        });
+        m.onAuthStateChanged(auth, alCambiarSesion);
+        return m;
+    }).catch((e) => { authPromesa = null; throw e; });
+    return authPromesa;
+}
+
+function leerLocal(clave) { try { return localStorage.getItem(clave); } catch (e) { return null; } }
+function guardarLocal(clave, valor) { try { localStorage.setItem(clave, valor); } catch (e) {} }
+
+// ¿Este navegador tenía una sesión iniciada? Entonces se carga ya, para mostrar sus favoritos.
+(async () => {
+    const marca = leerLocal(CLAVE_SESION);
+    let habiaSesion = marca === '1';
+    // Sesiones de antes de este cambio: no tienen la marca, se reconocen por la base de Firebase
+    if (marca === null && indexedDB.databases) {
+        try { habiaSesion = (await indexedDB.databases()).some(d => d.name === 'firebaseLocalStorageDb'); } catch (e) {}
+    }
+    if (habiaSesion) cargarAuth().catch(() => {});
+})();
 
 // ==========================================
 // ARQUITECTURA DE ESTADO
@@ -411,7 +440,14 @@ window.abrirPanelGestion = function() {
     if(vistaPanel) vistaPanel.classList.remove('hidden');
     document.body.classList.add('modo-formulario');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (usuarioActual) mostrarDashboard(); 
+    if (usuarioActual) { mostrarDashboard(); return; }
+    // Mientras baja el módulo de inicio de sesión, el botón espera (así el popup
+    // de Google se abre en el mismo toque y el navegador no lo bloquea).
+    if (!auth && btnLogin) { btnLogin.disabled = true; btnLogin.setAttribute('aria-busy', 'true'); }
+    cargarAuth().catch(() => {
+        if (btnLogin) { btnLogin.disabled = false; btnLogin.removeAttribute('aria-busy'); }
+        mostrarToast("⚠️ Sin conexión. Probá de nuevo en un momento.");
+    });
 }
 
 if(btnNavPanel) btnNavPanel.addEventListener('click', abrirPanelGestion);
@@ -435,11 +471,14 @@ let documentoIdActual = null;
 let usuarioActual = null;
 
 const btnLogout = document.getElementById('btn-logout');
+const btnLogin = document.getElementById('btn-login');
 const seccionLogin = document.getElementById('seccion-login');
 const seccionDashboard = document.getElementById('seccion-dashboard');
 const seccionFormulario = document.getElementById('seccion-formulario');
 
-onAuthStateChanged(auth, async (user) => {
+async function alCambiarSesion(user) {
+    guardarLocal(CLAVE_SESION, user ? '1' : '0');
+    if (btnLogin) { btnLogin.disabled = false; btnLogin.removeAttribute('aria-busy'); }
     if (user) {
         usuarioActual = user;
         try {
@@ -469,12 +508,14 @@ onAuthStateChanged(auth, async (user) => {
         const contenedorLista = document.getElementById('lista-mis-servicios');
         if(contenedorLista) contenedorLista.innerHTML = "";
     }
-});
+}
 
-const btnLogin = document.getElementById('btn-login');
 if(btnLogin) {
     btnLogin.addEventListener('click', async () => {
-        try { await signInWithPopup(auth, provider, browserPopupRedirectResolver); } catch (e) { mostrarToast("⚠️ Error al iniciar sesión."); }
+        try {
+            const m = await cargarAuth();
+            await m.signInWithPopup(auth, new m.GoogleAuthProvider(), m.browserPopupRedirectResolver);
+        } catch (e) { mostrarToast("⚠️ Error al iniciar sesión."); }
     });
 }
 
@@ -482,7 +523,7 @@ if(btnLogout) {
     btnLogout.addEventListener('click', async () => {
         mostrarConfirm("¿Seguro que deseas cerrar sesión?", async () => {
             try {
-                await signOut(auth);
+                await authMod.signOut(auth);
                 if(btnVolverDirectorio) btnVolverDirectorio.click(); 
             } catch (error) { mostrarToast("⚠️ Error al cerrar sesión."); }
         });
@@ -540,6 +581,7 @@ async function mostrarDashboard() {
                     <h3 class="item-dashboard__titulo">${sanitize(data.nombre)}</h3>
                     <span class="item-dashboard__categoria">${sanitize(rubroCanonico(data.categoria))}</span>
                     <span class="item-dashboard__stats">👁 ${Number(data.vistas) || 0} vistas | 💬 ${Number(data.clicsWhatsapp) || 0} clics en WA</span>
+                    ${Number(data.reportes) > 0 ? `<span class="item-dashboard__aviso">⚠️ ${Number(data.reportes) === 1 ? 'Un vecino avisó' : `${Number(data.reportes)} vecinos avisaron`} que algún dato podría estar mal. Revisá que tu anuncio esté al día.</span>` : ''}
                 </div>
                 <div class="item-dashboard__acciones">
                     <button class="btn-editar-servicio btn-mini btn-mini--primario" data-id="${docSnap.id}">Editar</button>
@@ -754,6 +796,21 @@ window.toggleFavorito = async function(id) {
     }
 };
 
+// "Avisar un dato incorrecto": guarda el aviso y suma 1 al contador del perfil
+function avisarDatoIncorrecto(data) {
+    abrirReporte({
+        id: data.id,
+        nombre: data.nombre,
+        aviso: mostrarToast,
+        enviar: async ({ motivo, detalle }) => {
+            await addDoc(collection(db, "reportes"), {
+                servicioId: data.id, motivo, ...(detalle ? { detalle } : {}), fecha: serverTimestamp()
+            });
+            updateDoc(doc(db, "servicios", data.id), { reportes: increment(1) }).catch(() => {});
+        }
+    });
+}
+
 window.compartirAnuncio = function(id, nombre, categoria) {
     // Se comparte la página propia del profesional: trae su nombre e imagen en la vista previa de WhatsApp
     const urlCompartir = `${window.location.origin}${urlProfesional(id, nombre)}`;
@@ -862,6 +919,8 @@ window.abrirModal = function(id) {
                 </button>
             </div>
             
+            <button type="button" class="btn-reportar" data-id="${id}">⚠️ Avisar un dato incorrecto</button>
+
             <div class="modal-espaciador"></div>
 
             <a href="https://wa.me/${waNumero}?text=${mensajeWA}" target="_blank" rel="noopener noreferrer" class="btn-wa-flotante-modal" aria-label="Consultar por WhatsApp" data-id="${id}">
@@ -914,6 +973,8 @@ window.addEventListener('popstate', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+    // Con la ventanita de aviso abierta, el navegador maneja Esc y el foco
+    if (document.querySelector('dialog[open]')) return;
     const modal = document.getElementById('modal-perfil');
     const modalVisible = modal && !modal.classList.contains('hidden');
 
@@ -994,6 +1055,12 @@ if (modalBody) {
         const btnFavModal = e.target.closest('#btn-fav-modal');
         const btnShareModal = e.target.closest('.btn-share');
         const btnWaModal = e.target.closest('.btn-wa-flotante-modal');
+        const btnReportar = e.target.closest('.btn-reportar');
+
+        if (btnReportar) {
+            const data = EstadoDirectorio.getServicio(btnReportar.dataset.id);
+            if (data) avisarDatoIncorrecto(data);
+        }
 
         if (btnFavModal) {
             toggleFavorito(btnFavModal.dataset.id);
@@ -1044,6 +1111,39 @@ if (contenedorMisFavoritos) {
 const contadorTexto = document.getElementById('contador-profesionales');
 let filtroActivo = ""; 
 
+// Copia de la lista en este navegador: si no hay conexión, se muestra la última que se vio
+const CLAVE_COPIA = 'serviciosCopia';
+
+function guardarCopia(lista) {
+    const copia = lista.map(p => ({ ...p, ultimaActualizacion: p.ultimaActualizacion?.toMillis?.() ?? null }));
+    guardarLocal(CLAVE_COPIA, JSON.stringify(copia));
+}
+
+function leerCopia() {
+    try {
+        const lista = JSON.parse(leerLocal(CLAVE_COPIA));
+        if (!Array.isArray(lista) || !lista.length) return null;
+        return lista.map(p => {
+            const ms = p.ultimaActualizacion;
+            return { ...p, ultimaActualizacion: typeof ms === 'number' ? { toDate: () => new Date(ms) } : null };
+        });
+    } catch (e) { return null; }
+}
+
+async function leerServicios() {
+    try {
+        const snap = await getDocs(collection(db, "servicios"));
+        const lista = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        guardarCopia(lista);
+        return lista;
+    } catch (error) {
+        const copia = leerCopia();
+        if (!copia) throw error;
+        mostrarToast("📴 Sin conexión: te mostramos la última lista guardada.");
+        return copia;
+    }
+}
+
 async function cargarServicios() {
     if (!listaServicios) return;
     
@@ -1052,11 +1152,11 @@ async function cargarServicios() {
     `;
 
     try {
-        const querySnapshot = await getDocs(collection(db, "servicios"));
+        const servicios = await leerServicios();
         listaServicios.innerHTML = ""; 
         
         if (contadorTexto) {
-            contadorTexto.innerText = `Ya somos ${querySnapshot.size} profesionales listos para ayudarte`;
+            contadorTexto.innerText = `Ya somos ${servicios.length} profesionales listos para ayudarte`;
         }
 
         const fragmentoPrincipal = document.createDocumentFragment();
@@ -1076,7 +1176,7 @@ async function cargarServicios() {
         `;
         fragmentoPrincipal.appendChild(contenedorCta.firstElementChild);
 
-        if (querySnapshot.empty) { 
+        if (!servicios.length) { 
             EstadoDirectorio.setServicios([]);
             listaServicios.appendChild(fragmentoPrincipal);
             serviciosCargados = true;
@@ -1090,9 +1190,7 @@ async function cargarServicios() {
         const tarjetasNormales = [];
         const datosParaEstado = [];
 
-        querySnapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            data.id = docSnap.id;
+        servicios.forEach((data) => {
             data.categoriaOriginal = data.categoria || '';
             data.categoria = rubroCanonico(data.categoria);
             
@@ -1105,7 +1203,7 @@ async function cargarServicios() {
             
             const esDestacado = data.destacado === true;
             
-            const esFav = favsGuardados.includes(docSnap.id);
+            const esFav = favsGuardados.includes(data.id);
 
             const waNumeroCard = formatearWhatsapp(data.whatsapp);
             const mensajeWACard = encodeURIComponent(`Hola ${data.nombre}, vi tu anuncio en el Directorio de Santa Ana...`);
@@ -1114,17 +1212,17 @@ async function cargarServicios() {
             article.className = `tarjeta-servicio fade-in-up ${esDestacado ? 'tarjeta-destacada' : ''}`;
             
             article.style.animationDelay = `${Math.min(delayAnimacion, 0.5)}s`;
-            article.dataset.id = docSnap.id;
+            article.dataset.id = data.id;
 
             article.innerHTML = `
                 <div class="card-actions-top">
-                    <button class="btn-icon-card btn-fav-card ${esFav ? 'active' : ''}" title="Favoritos" data-id="${docSnap.id}">
+                    <button class="btn-icon-card btn-fav-card ${esFav ? 'active' : ''}" title="Favoritos" data-id="${data.id}">
                         ${esFav ? SVG_HEART_FILLED : SVG_HEART_EMPTY}
                     </button>
-                    <button class="btn-icon-card btn-share-card" title="Compartir" data-id="${docSnap.id}">
+                    <button class="btn-icon-card btn-share-card" title="Compartir" data-id="${data.id}">
                         ${SVG_SHARE}
                     </button>
-                    <button class="btn-icon-card btn-wa-card" data-wa="${waNumeroCard}" data-msg="${mensajeWACard}" title="WhatsApp Directo" data-id="${docSnap.id}">
+                    <button class="btn-icon-card btn-wa-card" data-wa="${waNumeroCard}" data-msg="${mensajeWACard}" title="WhatsApp Directo" data-id="${data.id}">
                         ${SVG_WA}
                     </button>
                 </div>
@@ -1137,7 +1235,7 @@ async function cargarServicios() {
                 </div>
 
                 <div class="card-footer-more">
-                    <a href="${urlProfesional(docSnap.id, data.nombre)}" class="ver-mas-texto">
+                    <a href="${urlProfesional(data.id, data.nombre)}" class="ver-mas-texto">
                         ➕ Ver más datos
                     </a>
                 </div>
