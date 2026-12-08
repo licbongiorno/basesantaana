@@ -1,6 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { RUBROS, rubroCanonico, urlProfesional } from "./rubros.js";
+import { activarAppCheck } from "./appcheck.js";
 
 // Misma configuración pública que app.js
 const app = initializeApp({
@@ -11,6 +12,7 @@ const app = initializeApp({
     messagingSenderId: "789802339881",
     appId: "1:789802339881:web:b9e74a336814fec3d55638"
 });
+await activarAppCheck(app);
 const db = getFirestore(app);
 const contenido = document.getElementById('est-contenido');
 

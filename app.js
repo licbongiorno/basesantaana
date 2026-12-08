@@ -4,6 +4,7 @@ import { RUBROS, rubroCanonico, urlRubro, urlProfesional } from "./rubros.js";
 // offline propia; la reemplaza la copia de la lista que se guarda en este navegador.
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { abrirReporte } from "./reportar.js";
+import { activarAppCheck } from "./appcheck.js";
 
 // ==========================================
 // SPLASH SCREEN — fade-out a los 2.5s
@@ -55,6 +56,7 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+await activarAppCheck(app); // apagado hasta cargar la clave (ver appcheck.js)
 const db = getFirestore(app);
 
 // ==========================================
@@ -552,6 +554,9 @@ if(tabAnuncios && tabFavoritos) {
     });
 }
 
+// Anuncios del usuario (para armar su código QR)
+const misServicios = new Map();
+
 async function mostrarDashboard() {
     if(seccionFormulario) seccionFormulario.classList.add('hidden');
     if(seccionDashboard) seccionDashboard.classList.remove('hidden');
@@ -572,8 +577,10 @@ async function mostrarDashboard() {
 
         const frag = document.createDocumentFragment();
         
+        misServicios.clear();
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
+            misServicios.set(docSnap.id, data);
             const div = document.createElement('div');
             div.className = 'item-dashboard fade-in-up';
             div.innerHTML = `
@@ -584,6 +591,7 @@ async function mostrarDashboard() {
                     ${Number(data.reportes) > 0 ? `<span class="item-dashboard__aviso">⚠️ ${Number(data.reportes) === 1 ? 'Un vecino avisó' : `${Number(data.reportes)} vecinos avisaron`} que algún dato podría estar mal. Revisá que tu anuncio esté al día.</span>` : ''}
                 </div>
                 <div class="item-dashboard__acciones">
+                    <button class="btn-qr-servicio btn-mini btn-mini--qr" data-id="${docSnap.id}" title="Código QR para imprimir o compartir">📱 QR</button>
                     <button class="btn-editar-servicio btn-mini btn-mini--primario" data-id="${docSnap.id}">Editar</button>
                     <button class="btn-borrar-servicio btn-mini btn-mini--peligro" data-id="${docSnap.id}">Borrar</button>
                 </div>
@@ -648,6 +656,8 @@ window.editarServicio = async function(id) {
             document.getElementById('nombre').value = data.nombre || '';
             document.getElementById('categoria').value = data.categoria ? rubroCanonico(data.categoria) : '';
             document.getElementById('ubicacion').value = data.ubicacion || 'A domicilio';
+            document.getElementById('horario').value = data.horario || '';
+            document.getElementById('zona').value = data.zona || '';
             document.getElementById('whatsapp').value = data.whatsapp || '';
             actualizarAyudaWhatsapp();
             document.getElementById('instagram').value = data.instagram || '';
@@ -723,6 +733,8 @@ if(formServicio) {
             nombre: nombreCrudo, 
             categoria: document.getElementById('categoria').value,
             ubicacion: document.getElementById('ubicacion').value.trim(),
+            horario: document.getElementById('horario').value.trim().slice(0, 80),
+            zona: document.getElementById('zona').value.trim().slice(0, 120),
             whatsapp: waLimpio,
             instagram: document.getElementById('instagram').value.trim(),
             facebook: document.getElementById('facebook').value.trim(),
@@ -905,6 +917,8 @@ window.abrirModal = function(id) {
 
             <div class="info-extra info-extra--modal">
                 <p class="modal-dato"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
+                ${data.horario ? `<p class="modal-dato"><strong>Horario:</strong> ${sanitize(data.horario)}</p>` : ''}
+                ${data.zona ? `<p class="modal-dato"><strong>Zona de trabajo:</strong> ${sanitize(data.zona)}</p>` : ''}
                 ${textoActualizado(data) ? `<p class="modal-actualizado">${textoActualizado(data)}</p>` : ''}
             </div>
 
@@ -1085,6 +1099,16 @@ if (contenedorMisServicios) {
     contenedorMisServicios.addEventListener('click', (e) => {
         const btnEditar = e.target.closest('.btn-editar-servicio');
         const btnBorrar = e.target.closest('.btn-borrar-servicio');
+        const btnQr = e.target.closest('.btn-qr-servicio');
+        if (btnQr) {
+            const data = misServicios.get(btnQr.dataset.id);
+            if (data) import('./qr.js').then(({ abrirTarjetaQR }) => abrirTarjetaQR({
+                url: SITIO_ORIGEN + urlProfesional(btnQr.dataset.id, data.nombre),
+                nombre: data.nombre,
+                rubro: rubroCanonico(data.categoria),
+                aviso: mostrarToast
+            }));
+        }
         if (btnEditar) editarServicio(btnEditar.dataset.id);
         if (btnBorrar) borrarServicio(btnBorrar.dataset.id);
     });
@@ -1197,7 +1221,8 @@ async function cargarServicios() {
             const nombreNorm = quitarAcentos((data.nombre || "").toLowerCase());
             const categoriaNorm = quitarAcentos(`${data.categoria} ${data.categoriaOriginal}`.toLowerCase());
             const descripcionNorm = quitarAcentos((data.descripcion || "").toLowerCase());
-            data.texto_normalizado = `${nombreNorm} ${categoriaNorm} ${descripcionNorm}`;
+            const zonaNorm = quitarAcentos(`${data.zona || ''} ${data.ubicacion || ''}`.toLowerCase());
+            data.texto_normalizado = `${nombreNorm} ${categoriaNorm} ${descripcionNorm} ${zonaNorm}`;
             
             datosParaEstado.push(data);
             
@@ -1232,6 +1257,7 @@ async function cargarServicios() {
                 <p class="descripcion">${sanitize(data.descripcion)}</p>
                 <div class="info-extra">
                     <span>📍 ${sanitize(data.ubicacion || 'Consultar')}</span>
+                    ${data.horario ? `<span>🕒 ${sanitize(data.horario)}</span>` : ''}
                 </div>
 
                 <div class="card-footer-more">

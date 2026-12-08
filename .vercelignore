@@ -1,2 +1,4 @@
 # Archivos del repo que no hace falta publicar en el sitio
 firestore.rules
+tests/
+scripts/respaldo.mjs

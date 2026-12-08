@@ -21,7 +21,7 @@ const PROYECTO = 'directorio-santa-ana';
 const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
 const LUGAR = 'Villa Parque Santa Ana';
 
-const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'reportar.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'reportar.js', 'qr.js', 'appcheck.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
     'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
 const CARPETAS = ['img'];
 
@@ -150,7 +150,7 @@ function tarjeta(p) {
                 <div class="categoria-tag">${esc(p.rubro)}</div>
                 <h2 class="titulo-con-margen"><a class="tarjeta-enlace" href="${esc(urlProfesional(p.id, p.nombre))}">${esc(p.nombre)}</a>${selloVerificado(p)}</h2>
                 <p class="descripcion">${esc(recortar(p.descripcion, 220))}</p>
-                <div class="info-extra"><span>📍 ${esc(p.ubicacion || 'Consultar')}</span></div>
+                <div class="info-extra"><span>📍 ${esc(p.ubicacion || 'Consultar')}</span>${p.horario ? `<span>🕒 ${esc(p.horario)}</span>` : ''}</div>
                 <div class="tarjeta-acciones">
                     <a class="btn-whatsapp rounded-button btn-contacto" href="${esc(enlaceWhatsapp(p))}" target="_blank" rel="noopener noreferrer" data-wa-id="${esc(p.id)}">💬 WhatsApp</a>
                     <a class="rounded-button" href="${esc(urlProfesional(p.id, p.nombre))}">Ver perfil</a>
@@ -167,7 +167,7 @@ function negocio(p) {
         telephone: '+' + numeroWhatsapp(p.whatsapp),
         image: `${SITIO}/og-image.jpg`,
         address: { '@type': 'PostalAddress', addressLocality: LUGAR, addressRegion: 'Córdoba', addressCountry: 'AR' },
-        areaServed: LUGAR,
+        areaServed: p.zona || LUGAR,
         ...(redes.length ? { sameAs: redes } : {}),
     };
 }
@@ -224,7 +224,8 @@ function paginaProfesional(p, delMismoRubro) {
                 <p class="modal-sobre__texto">${esc(p.descripcion)}</p>
             </div>
             <p class="modal-dato"><strong>Modalidad:</strong> ${esc(p.ubicacion || 'Consultar')}</p>
-            <p class="modal-dato"><strong>Zona:</strong> ${LUGAR}, Córdoba</p>
+            ${p.horario ? `<p class="modal-dato"><strong>Horario:</strong> ${esc(p.horario)}</p>` : ''}
+            <p class="modal-dato"><strong>Zona de trabajo:</strong> ${esc(p.zona || `${LUGAR}, Córdoba`)}</p>
             ${actualizado ? `<p class="modal-actualizado">Datos actualizados en ${esc(actualizado)}</p>` : ''}
             <div class="perfil-acciones">
                 <a class="btn-whatsapp rounded-button btn-contacto btn-contacto--grande" href="${esc(enlaceWhatsapp(p))}" target="_blank" rel="noopener noreferrer" data-wa-id="${esc(p.id)}">💬 Escribir por WhatsApp</a>

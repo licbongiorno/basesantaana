@@ -28,3 +28,22 @@ jobs:
             exit 0
           fi
           curl -fsS -X POST "$HOOK" > /dev/null && echo "Listo: Vercel está regenerando el sitio."
+
+  respaldo:
+    # Copia diaria de los anuncios, guardada 90 días en la pestaña Actions
+    # (abrí la ejecución del día → "Artifacts" → respaldo-servicios).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Descargar los anuncios de Firestore
+        run: node scripts/respaldo.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-servicios
+          path: respaldo/
+          retention-days: 90
