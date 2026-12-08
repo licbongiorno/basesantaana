@@ -518,3 +518,30 @@ body.modal-open { overflow: hidden; }
 .rubros-portada a, .pagina-rubros a { display: inline-block; text-decoration: none; color: var(--text-color); background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 999px; padding: 0.4rem 0.9rem; font-size: 0.9rem; }
 .rubros-portada a:hover, .pagina-rubros a:hover { border-color: var(--primary-color); color: var(--primary-color); }
 .rubros-portada a span, .pagina-rubros a span { color: var(--text-muted); font-size: 0.8rem; }
+
+/* ==========================================
+   AVISAR UN DATO INCORRECTO
+   ========================================== */
+.btn-reportar { display: block; margin: 1rem auto 0; background: none; border: none; color: var(--text-muted); font-size: 0.85rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0.5rem; }
+.btn-reportar:hover { color: var(--text-color); }
+.dialogo-reporte { margin: auto; max-height: calc(100dvh - 2rem); overflow: auto; width: min(92vw, 440px); border: 1px solid var(--border-color); border-radius: 16px; padding: 0; background: var(--modal-bg); color: var(--text-color); box-shadow: var(--shadow-lg); }
+.dialogo-reporte::backdrop { background: rgba(15, 23, 42, 0.6); }
+.dialogo-reporte__form { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.dialogo-reporte__titulo { font-size: 1.15rem; margin: 0; }
+.dialogo-reporte__ayuda { font-size: 0.9rem; color: var(--text-muted); margin: 0; }
+.dialogo-reporte__motivos { border: none; padding: 0; margin: 0.25rem 0 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.dialogo-reporte__motivos legend { font-weight: 600; margin-bottom: 0.35rem; }
+.dialogo-reporte__opcion { display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid var(--border-color); border-radius: 10px; background: var(--input-bg); cursor: pointer; font-size: 0.92rem; }
+.dialogo-reporte__opcion input { margin-top: 0.2rem; accent-color: var(--primary-color); }
+.dialogo-reporte__opcion:has(input:checked) { border-color: var(--primary-color); }
+.dialogo-reporte__etiqueta { font-weight: 600; font-size: 0.92rem; margin-top: 0.25rem; }
+.dialogo-reporte textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border-color); border-radius: 10px; padding: 0.6rem; background: var(--input-bg); color: var(--text-color); font: inherit; resize: vertical; }
+.dialogo-reporte__estado { min-height: 1.2em; margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+.dialogo-reporte__botones { display: flex; gap: 0.6rem; }
+.dialogo-reporte__enviar { flex: 1; background: var(--primary-color); color: #fff; border: none; border-radius: 12px; padding: 0.8rem; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+[data-theme="dark"] .dialogo-reporte__enviar { color: #0f172a; }
+.dialogo-reporte__enviar:disabled { opacity: 0.6; cursor: wait; }
+.item-dashboard__aviso { display: block; margin-top: 6px; font-size: 0.8rem; color: #b45309; font-weight: 500; }
+[data-theme="dark"] .item-dashboard__aviso { color: #fbbf24; }
+.aviso-pagina { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.85); color: #fff; padding: 10px 20px; border-radius: 30px; font-size: 0.95rem; z-index: 10000; max-width: 90vw; text-align: center; }
+#btn-login[aria-busy="true"] { opacity: 0.6; cursor: wait; }
