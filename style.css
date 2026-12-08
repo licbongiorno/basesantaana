@@ -109,6 +109,9 @@ body.has-sticky-search { padding-top: 60px; }
 .grupo-input input, .grupo-input select, .grupo-input textarea { padding: 0.8rem 1rem; border: 1px solid var(--border-color); border-radius: 10px; font-size: 1rem; transition: all 0.2s; background: var(--input-bg); color: var(--text-color); font-family: inherit; }
 .grupo-input input:focus, .grupo-input select:focus, .grupo-input textarea:focus { border-color: var(--primary-color); outline: none; box-shadow: 0 0 0 3px rgba(2, 119, 189, 0.1); }
 .responsive-row { display: flex; gap: 1rem; }
+/* Sin esto, el ancho mínimo propio de cada campo hace que la fila se salga del formulario */
+.responsive-row > * { min-width: 0; }
+.grupo-input input:not([type=checkbox]):not([type=radio]), .grupo-input select, .grupo-input textarea { width: 100%; }
 @media (max-width: 600px) { .responsive-row { flex-direction: column; gap: 0; } }
 
 .rounded-button { background: var(--card-bg); color: var(--text-color); border: 1px solid var(--border-color); padding: 0.8rem 1.5rem; border-radius: 24px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 1rem; text-align: center; box-shadow: var(--shadow-sm); }
