@@ -17,6 +17,8 @@ const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 // Como Vercel con cleanUrls: /x → x.html, / → index.html, si no existe → 404.html
 function servir(ruta) {
     let p = decodeURIComponent(new URL(ruta.request().url()).pathname);
+    // El script de estadísticas de Vercel solo existe en Vercel
+    if (p.startsWith('/_vercel/')) return ruta.fulfill({ body: '', contentType: 'text/javascript' });
     if (p === '/') p = '/index.html';
     let f = path.join(DIST, p);
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, p + '.html');
@@ -49,16 +51,30 @@ try {
     ok(modulos.includes('firebase-firestore-lite.js') && !modulos.includes('firebase-firestore.js') && !modulos.includes('firebase-auth.js'),
         `portada: solo carga Firebase liviano (${modulos.join(', ')})`);
     ok(await p.locator('.rubros-portada a').count() > 0, 'portada: enlaces a las páginas de rubro');
+    ok(await p.locator('script[src="/_vercel/insights/script.js"]').count() === 1, 'portada: mide visitas (Vercel Analytics)');
+    ok(await p.locator('#btn-instalar').isHidden(), 'portada: "Instalar app" oculto hasta que el navegador lo ofrece');
+    const sw = await p.evaluate(async () => {
+        const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 10000))]);
+        if (!reg) return null;
+        await new Promise((r) => setTimeout(r, 1500));
+        const claves = await caches.keys();
+        const guardados = claves.length ? (await (await caches.open(claves[0])).keys()).length : 0;
+        return { activo: !!reg.active, guardados };
+    });
+    ok(sw?.activo && sw.guardados >= 10, `app instalable: service worker activo con ${sw?.guardados} archivos guardados`);
 
     // Búsqueda
     await p.fill('#buscador', 'zzzzzz-nada');
     await p.waitForTimeout(500);
     ok(await p.locator('.tarjeta-servicio[data-id]:visible').count() === 0, 'búsqueda: sin coincidencias no muestra tarjetas');
+    const invitar = await p.getAttribute('#btn-invitar', 'href');
+    ok(invitar.startsWith('https://wa.me/?text=') && decodeURIComponent(invitar).includes('zzzzzz-nada'), 'búsqueda: sin resultados ofrece invitar por WhatsApp con lo buscado');
     await p.fill('#buscador', '');
 
     // Perfil en la guía + aviso de dato incorrecto
     await p.locator('.tarjeta-servicio[data-id] h2').first().click();
     await p.waitForSelector('#modal-perfil.active');
+    ok(/Lo recomiendo/.test(await p.textContent('#modal-perfil .btn-recomendar')), 'perfil: botón "Lo recomiendo"');
     await p.click('.btn-reportar');
     ok(await p.locator('dialog.dialogo-reporte[open]').count() === 1, 'perfil: abre "Avisar un dato incorrecto"');
     await p.keyboard.press('Escape');
@@ -89,9 +105,24 @@ try {
     ok(new URL(p.url()).pathname.startsWith('/profesional/') && await p.locator('h1').count() === 1, `profesional: ${new URL(p.url()).pathname}`);
     const negocio = await p.evaluate(() => [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent).find((t) => t.includes('LocalBusiness')));
     ok(!!negocio && !negocio.includes('usuarioId'), 'profesional: datos para Google sin información privada');
+    ok(/Lo recomiendo/.test(await p.textContent('.btn-recomendar')), 'profesional: botón "Lo recomiendo"');
     await p.click('.btn-reportar');
     await p.waitForSelector('dialog[open]', { timeout: 10000 });
     ok(true, 'profesional: abre "Avisar un dato incorrecto"');
+
+    // Sin conexión: la página ya visitada abre desde la copia del service worker
+    const rutaPerfil = new URL(p.url()).pathname;
+    await p.waitForTimeout(1500);
+    await ctx.setOffline(true);
+    await p.goto(BASE + '/').catch(() => {});
+    const sinSenal = await p.goto(BASE + rutaPerfil).then(() => p.locator('h1').count()).catch(() => 0);
+    await ctx.setOffline(false);
+    ok(sinSenal === 1, 'sin conexión: abre de nuevo la página del profesional');
+
+    // Administración: pide iniciar sesión
+    await p.goto(`${BASE}/admin`);
+    await p.waitForSelector('#adm-ingresar', { timeout: 20000 });
+    ok(true, 'administración: pide iniciar sesión con Google');
 
     // Página que no existe
     const r404 = await p.goto(`${BASE}/no-existe-esta-pagina`);

@@ -1,9 +1,11 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { RUBROS, rubroCanonico, urlRubro, urlProfesional } from "./rubros.js";
+import { RUBROS, rubroCanonico, urlRubro, urlProfesional, enlaceInvitacion } from "./rubros.js";
 // Firestore "lite": un tercio del tamaño de la versión completa. No trae caché
 // offline propia; la reemplaza la copia de la lista que se guarda en este navegador.
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
+import * as fsLite from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { abrirReporte } from "./reportar.js";
+import { yaRecomendo, alternarRecomendacion, pintarBoton } from "./recomendar.js";
 import { activarAppCheck } from "./appcheck.js";
 
 // ==========================================
@@ -15,19 +17,21 @@ import { activarAppCheck } from "./appcheck.js";
 
     const quitar = () => splash.remove();
 
-    // Si ya se vio en esta sesión (o hay un perfil compartido), no se muestra de nuevo
+    // Se muestra en la primera visita del día (o de la sesión, si el navegador
+    // no guarda datos). Con un perfil compartido se va directo al perfil.
+    const hoy = new Date().toLocaleDateString('en-CA');
     let yaVisto = false;
-    try { yaVisto = sessionStorage.getItem('splashVisto') === '1'; } catch (e) {}
+    try { yaVisto = sessionStorage.getItem('splashVisto') === '1' || localStorage.getItem('splashDia') === hoy; } catch (e) {}
     if (yaVisto || new URLSearchParams(window.location.search).has('id')) {
         quitar();
         return;
     }
-    try { sessionStorage.setItem('splashVisto', '1'); } catch (e) {}
+    try { sessionStorage.setItem('splashVisto', '1'); localStorage.setItem('splashDia', hoy); } catch (e) {}
 
     const inicio = Date.now();
     // Mínimo: lo que tarda la animación del logo en completarse (ver style.css)
     const animacionReducida = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const MIN_MS = animacionReducida ? 600 : 2300, MAX_MS = 3500;
+    const MIN_MS = animacionReducida ? 500 : 1300, MAX_MS = 2800;
     let ocultado = false;
 
     const ocultar = () => {
@@ -86,6 +90,30 @@ function cargarAuth() {
 
 function leerLocal(clave) { try { return localStorage.getItem(clave); } catch (e) { return null; } }
 function guardarLocal(clave, valor) { try { localStorage.setItem(clave, valor); } catch (e) {} }
+
+// ==========================================
+// APP INSTALABLE (service worker en sw.js)
+// ==========================================
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+let pedidoInstalar = null;
+const btnInstalar = document.getElementById('btn-instalar');
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    pedidoInstalar = e;
+    if (btnInstalar) btnInstalar.hidden = false;
+});
+if (btnInstalar) {
+    btnInstalar.addEventListener('click', async () => {
+        if (!pedidoInstalar) return;
+        pedidoInstalar.prompt();
+        await pedidoInstalar.userChoice.catch(() => {});
+        pedidoInstalar = null;
+        btnInstalar.hidden = true;
+    });
+}
+window.addEventListener('appinstalled', () => { if (btnInstalar) btnInstalar.hidden = true; mostrarToast('📲 ¡Listo! Ya tenés Santa Ana Guía en tu celular.'); });
 
 // ¿Este navegador tenía una sesión iniciada? Entonces se carga ya, para mostrar sus favoritos.
 (async () => {
@@ -474,6 +502,7 @@ let usuarioActual = null;
 
 const btnLogout = document.getElementById('btn-logout');
 const btnLogin = document.getElementById('btn-login');
+const enlaceAdmin = document.getElementById('enlace-admin');
 const seccionLogin = document.getElementById('seccion-login');
 const seccionDashboard = document.getElementById('seccion-dashboard');
 const seccionFormulario = document.getElementById('seccion-formulario');
@@ -495,6 +524,12 @@ async function alCambiarSesion(user) {
             EstadoDirectorio.setFavoritos([]);
         }
 
+        // ¿Es administrador? (tiene un documento en la colección "admins")
+        getDoc(doc(db, "admins", user.uid))
+            .then((d) => { if (enlaceAdmin) enlaceAdmin.hidden = !d.exists(); })
+            .catch(() => {});
+        actualizarBotonRecomendar();
+
         if(seccionLogin) seccionLogin.classList.add('hidden');
         if(btnLogout) btnLogout.classList.remove('hidden');
         if(seccionDashboard) seccionDashboard.classList.remove('hidden');
@@ -502,6 +537,8 @@ async function alCambiarSesion(user) {
     } else {
         usuarioActual = null;
         EstadoDirectorio.setFavoritos([]);
+        if (enlaceAdmin) enlaceAdmin.hidden = true;
+        actualizarBotonRecomendar();
         if(seccionLogin) seccionLogin.classList.remove('hidden');
         if(seccionDashboard) seccionDashboard.classList.add('hidden');
         if(seccionFormulario) seccionFormulario.classList.add('hidden');
@@ -808,6 +845,69 @@ window.toggleFavorito = async function(id) {
     }
 };
 
+// ==========================================
+// RECOMENDACIONES DE VECINOS
+// ==========================================
+const recomendadosPorMi = new Map(); // id → true/false (lo que ya se consultó)
+
+async function actualizarBotonRecomendar() {
+    const boton = modalBody && modalBody.querySelector('.btn-recomendar');
+    if (!boton) return;
+    const id = boton.dataset.id;
+    const data = EstadoDirectorio.getServicio(id);
+    if (!data) return;
+    const pintar = () => pintarBoton(boton, { recomendado: recomendadosPorMi.get(id) === true, cantidad: data.recomendaciones });
+    pintar();
+    if (usuarioActual && !recomendadosPorMi.has(id)) {
+        recomendadosPorMi.set(id, await yaRecomendo(fsLite, db, id, usuarioActual.uid));
+        if (boton.isConnected && boton.dataset.id === id) pintar();
+    }
+}
+
+async function recomendar(boton) {
+    const id = boton.dataset.id;
+    const data = EstadoDirectorio.getServicio(id);
+    if (!data || boton.disabled) return;
+    try {
+        if (!usuarioActual) {
+            const m = await cargarAuth();
+            mostrarToast("Iniciá sesión con Google para recomendar (una vez por profesional).");
+            const r = await m.signInWithPopup(auth, new m.GoogleAuthProvider(), m.browserPopupRedirectResolver);
+            usuarioActual = r.user;
+            recomendadosPorMi.set(id, await yaRecomendo(fsLite, db, id, usuarioActual.uid));
+        }
+        if (data.usuarioId === usuarioActual.uid) {
+            mostrarToast("No podés recomendar tu propio anuncio 🙂");
+            return;
+        }
+        boton.disabled = true;
+        const antes = recomendadosPorMi.get(id) === true;
+        const ahora = await alternarRecomendacion(fsLite, db, id, usuarioActual.uid, antes);
+        recomendadosPorMi.set(id, ahora);
+        data.recomendaciones = Math.max(0, (Number(data.recomendaciones) || 0) + (ahora ? 1 : -1));
+        pintarBoton(boton, { recomendado: ahora, cantidad: data.recomendaciones });
+        actualizarSelloRecomendaciones(id, data.recomendaciones);
+        mostrarToast(ahora ? "💙 ¡Gracias por recomendarlo!" : "Sacaste tu recomendación.");
+    } catch (e) {
+        if (e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) return;
+        mostrarToast("⚠️ No se pudo guardar. Probá de nuevo en un momento.");
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+function selloRecomendaciones(n) {
+    n = Number(n) || 0;
+    return n > 0 ? `<span class="sello-recomendaciones" title="${n === 1 ? '1 vecino lo recomienda' : `${n} vecinos lo recomiendan`}">👍 ${n}</span>` : '';
+}
+
+function actualizarSelloRecomendaciones(id, n) {
+    const tarjeta = document.querySelector(`.tarjeta-servicio[data-id="${id}"] .info-extra`);
+    if (!tarjeta) return;
+    tarjeta.querySelector('.sello-recomendaciones')?.remove();
+    tarjeta.insertAdjacentHTML('beforeend', selloRecomendaciones(n));
+}
+
 // "Avisar un dato incorrecto": guarda el aviso y suma 1 al contador del perfil
 function avisarDatoIncorrecto(data) {
     abrirReporte({
@@ -924,6 +1024,8 @@ window.abrirModal = function(id) {
 
             ${redesHTML}
 
+            <button type="button" class="btn-recomendar" data-id="${id}" aria-pressed="false"></button>
+
             <div class="modal-actions-row">
                 <button id="btn-fav-modal" class="btn-modal-action" data-id="${id}">
                     ${labelFav}
@@ -942,6 +1044,11 @@ window.abrirModal = function(id) {
             </a>
         `;
     }
+
+    actualizarBotonRecomendar();
+    // Se adelanta la carga del inicio de sesión: si la persona toca "Lo recomiendo",
+    // la ventana de Google tiene que abrirse en ese mismo toque.
+    cargarAuth().catch(() => {});
 
     if (modalPerfil) {
         if (modalPerfil.classList.contains('hidden')) focoAntesDelModal = document.activeElement;
@@ -1070,6 +1177,9 @@ if (modalBody) {
         const btnShareModal = e.target.closest('.btn-share');
         const btnWaModal = e.target.closest('.btn-wa-flotante-modal');
         const btnReportar = e.target.closest('.btn-reportar');
+        const btnRecomendar = e.target.closest('.btn-recomendar');
+
+        if (btnRecomendar) recomendar(btnRecomendar);
 
         if (btnReportar) {
             const data = EstadoDirectorio.getServicio(btnReportar.dataset.id);
@@ -1207,6 +1317,9 @@ async function cargarServicios() {
             return; 
         }
 
+        // Los más recomendados primero (dentro de destacados y del resto)
+        servicios.sort((a, b) => (Number(b.recomendaciones) || 0) - (Number(a.recomendaciones) || 0));
+
         let delayAnimacion = 0.1; 
         const favsGuardados = EstadoDirectorio.getFavoritos();
         
@@ -1258,6 +1371,7 @@ async function cargarServicios() {
                 <div class="info-extra">
                     <span>📍 ${sanitize(data.ubicacion || 'Consultar')}</span>
                     ${data.horario ? `<span>🕒 ${sanitize(data.horario)}</span>` : ''}
+                    ${selloRecomendaciones(data.recomendaciones)}
                 </div>
 
                 <div class="card-footer-more">
@@ -1369,6 +1483,9 @@ function aplicarFiltros() {
     if (msjSinResultados) {
         if (tarjetasVisibles === 0 && tarjetas.length > 0) { 
             msjSinResultados.classList.remove('hidden');
+            // Invitación con lo que se buscó (o el rubro elegido)
+            const btnInvitar = document.getElementById('btn-invitar');
+            if (btnInvitar) btnInvitar.href = enlaceInvitacion((buscador && buscador.value.trim()) || rubroActivo);
         } else {
             msjSinResultados.classList.add('hidden');
         }

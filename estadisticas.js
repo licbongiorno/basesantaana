@@ -40,6 +40,7 @@ async function cargar() {
 
     const totalVistas = perfiles.reduce((s, p) => s + num(p.vistas), 0);
     const totalClics = perfiles.reduce((s, p) => s + num(p.clicsWhatsapp), 0);
+    const totalRecomendaciones = perfiles.reduce((s, p) => s + num(p.recomendaciones), 0);
 
     // Por rubro
     const porRubro = {};
@@ -67,6 +68,7 @@ async function cargar() {
             <div class="est-kpi"><div class="est-kpi__valor">${fmt(totalVistas)}</div><div class="est-kpi__etiqueta">Perfiles vistos</div></div>
             <div class="est-kpi"><div class="est-kpi__valor">${fmt(totalClics)}</div><div class="est-kpi__etiqueta">Contactos por WhatsApp</div></div>
             <div class="est-kpi"><div class="est-kpi__valor">${pct(totalClics, totalVistas)}</div><div class="est-kpi__etiqueta">Contactos por cada perfil visto</div></div>
+            <div class="est-kpi"><div class="est-kpi__valor">${fmt(totalRecomendaciones)}</div><div class="est-kpi__etiqueta">Recomendaciones de vecinos</div></div>
             <div class="est-kpi"><div class="est-kpi__valor">${fmt(verificados)}</div><div class="est-kpi__etiqueta">Verificados</div></div>
         </div>
 

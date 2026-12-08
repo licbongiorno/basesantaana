@@ -9,6 +9,11 @@ try {
     if (localStorage.getItem('theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
 } catch (e) {}
 
+// App instalable (ver sw.js)
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
 // Firestore "lite" se carga recién cuando hace falta sumar un contador
 let firestorePromesa = null;
 function firestore() {
@@ -26,7 +31,7 @@ function firestore() {
             appId: "1:789802339881:web:b9e74a336814fec3d55638"
         });
         await activarAppCheck(app);
-        return { db: fs.getFirestore(app), fs };
+        return { app, db: fs.getFirestore(app), fs };
     });
     return firestorePromesa;
 }
@@ -80,6 +85,75 @@ function avisar(texto) {
     t.textContent = texto;
     document.body.appendChild(t);
     setTimeout(() => t.remove(), 3500);
+}
+
+// ==========================================
+// "👍 Lo recomiendo" (hace falta iniciar sesión con Google)
+// ==========================================
+let sesionPromesa = null;
+function sesion() {
+    sesionPromesa ??= Promise.all([firestore(), import('https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js')])
+        .then(([{ app }, m]) => {
+            const auth = m.initializeAuth(app, { persistence: [m.indexedDBLocalPersistence, m.browserLocalPersistence, m.browserSessionPersistence] });
+            // Espera a saber si ya había una sesión iniciada en este navegador
+            return new Promise((listo) => {
+                const fin = m.onAuthStateChanged(auth, (usuario) => { fin(); listo({ auth, m, usuario }); });
+            });
+        })
+        .catch((e) => { sesionPromesa = null; throw e; });
+    return sesionPromesa;
+}
+
+const btnRecomendar = document.querySelector('[data-recomendar-id]');
+if (btnRecomendar) {
+    const id = btnRecomendar.dataset.recomendarId;
+    const estado = { recomendado: false, cantidad: Number(btnRecomendar.dataset.cantidad) || 0 };
+    let modulo = null;
+    const rec = () => (modulo ??= import('/recomendar.js'));
+
+    // Si este navegador ya tenía una sesión, se muestra si ya lo recomendó
+    let haySesion = false;
+    try { haySesion = localStorage.getItem('sesionIniciada') === '1'; } catch (e) {}
+    if (haySesion) {
+        Promise.all([sesion(), firestore(), rec()]).then(async ([{ usuario }, { db, fs }, r]) => {
+            if (!usuario) return;
+            estado.recomendado = await r.yaRecomendo(fs, db, id, usuario.uid);
+            r.pintarBoton(btnRecomendar, estado);
+        }).catch(() => {});
+    }
+
+    // Se adelanta la carga al acercar el dedo o el mouse, para que la ventana
+    // de Google se abra en el mismo toque (si no, el navegador la bloquea)
+    const adelantar = () => { sesion().catch(() => {}); rec(); };
+    btnRecomendar.addEventListener('pointerdown', adelantar, { once: true });
+    btnRecomendar.addEventListener('mouseenter', adelantar, { once: true });
+    btnRecomendar.addEventListener('focus', adelantar, { once: true });
+
+    btnRecomendar.addEventListener('click', async () => {
+        if (btnRecomendar.disabled) return;
+        try {
+            const [{ auth, m }, { db, fs }, r] = await Promise.all([sesion(), firestore(), rec()]);
+            let usuario = auth.currentUser;
+            if (!usuario) {
+                avisar('Iniciá sesión con Google para recomendar (una vez por profesional).');
+                usuario = (await m.signInWithPopup(auth, new m.GoogleAuthProvider(), m.browserPopupRedirectResolver)).user;
+                try { localStorage.setItem('sesionIniciada', '1'); } catch (e) {}
+                estado.recomendado = await r.yaRecomendo(fs, db, id, usuario.uid);
+            }
+            const perfil = await fs.getDoc(fs.doc(db, 'servicios', id));
+            if (perfil.data()?.usuarioId === usuario.uid) { avisar('No podés recomendar tu propio anuncio 🙂'); return; }
+            btnRecomendar.disabled = true;
+            estado.recomendado = await r.alternarRecomendacion(fs, db, id, usuario.uid, estado.recomendado);
+            estado.cantidad = Math.max(0, estado.cantidad + (estado.recomendado ? 1 : -1));
+            r.pintarBoton(btnRecomendar, estado);
+            avisar(estado.recomendado ? '💙 ¡Gracias por recomendarlo!' : 'Sacaste tu recomendación.');
+        } catch (e) {
+            if (e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) return;
+            avisar('⚠️ No se pudo guardar. Probá de nuevo en un momento.');
+        } finally {
+            btnRecomendar.disabled = false;
+        }
+    });
 }
 
 // Compartir el perfil
