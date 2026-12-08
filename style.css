@@ -545,3 +545,13 @@ body.modal-open { overflow: hidden; }
 [data-theme="dark"] .item-dashboard__aviso { color: #fbbf24; }
 .aviso-pagina { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.85); color: #fff; padding: 10px 20px; border-radius: 30px; font-size: 0.95rem; z-index: 10000; max-width: 90vw; text-align: center; }
 #btn-login[aria-busy="true"] { opacity: 0.6; cursor: wait; }
+
+/* Horario en la tarjeta, al lado de la modalidad */
+.tarjeta-servicio .info-extra { flex-wrap: wrap; column-gap: 0.9rem; row-gap: 0.25rem; }
+
+/* Código QR del profesional */
+.btn-mini--qr { background: #0f766e; }
+.dialogo-qr__imagen { width: 100%; max-height: 52vh; object-fit: contain; border: 1px solid var(--border-color); border-radius: 12px; background: #fff; }
+.dialogo-qr .dialogo-reporte__botones { flex-wrap: wrap; }
+.dialogo-qr .dialogo-reporte__botones > * { flex: 1 1 30%; }
+.dialogo-qr__descargar { text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }

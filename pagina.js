@@ -15,7 +15,8 @@ function firestore() {
     firestorePromesa ??= Promise.all([
         import('https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js'),
         import('https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js'),
-    ]).then(([{ initializeApp }, fs]) => {
+        import('/appcheck.js'),
+    ]).then(async ([{ initializeApp }, fs, { activarAppCheck }]) => {
         const app = initializeApp({
             apiKey: "AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ",
             authDomain: "directorio-santa-ana.firebaseapp.com",
@@ -24,6 +25,7 @@ function firestore() {
             messagingSenderId: "789802339881",
             appId: "1:789802339881:web:b9e74a336814fec3d55638"
         });
+        await activarAppCheck(app);
         return { db: fs.getFirestore(app), fs };
     });
     return firestorePromesa;

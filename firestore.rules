@@ -8,19 +8,30 @@ service cloud.firestore {
     // ==========================================
     match /servicios/{docId} {
 
-      // Campos que el profesional puede escribir desde el formulario.
-      // "destacado", "vistas" y "clicsWhatsapp" NO están: solo los maneja
-      // el administrador (consola de Firebase) o los contadores públicos.
-      function camposEditables() {
+      // Campos que el formulario siempre manda.
+      function camposObligatorios() {
         return ['nombre', 'categoria', 'ubicacion', 'whatsapp', 'instagram',
                 'facebook', 'descripcion', 'urgencias', 'presupuesto',
                 'usuarioId', 'ultimaActualizacion'];
+      }
+
+      // Todo lo que el profesional puede escribir desde el formulario
+      // (horario y zona son opcionales). "destacado", "verificado", "vistas",
+      // "clicsWhatsapp" y "reportes" NO están: solo los maneja el
+      // administrador (consola de Firebase) o los contadores públicos.
+      function camposEditables() {
+        return camposObligatorios().concat(['horario', 'zona']);
       }
 
       function textoValido(campo, min, max) {
         return request.resource.data[campo] is string
             && request.resource.data[campo].size() >= min
             && request.resource.data[campo].size() <= max;
+      }
+
+      function textoOpcional(campo, max) {
+        return !(campo in request.resource.data)
+            || (request.resource.data[campo] is string && request.resource.data[campo].size() <= max);
       }
 
       function datosValidos() {
@@ -32,6 +43,8 @@ service cloud.firestore {
             && textoValido('instagram', 0, 200)
             && textoValido('facebook', 0, 200)
             && textoValido('descripcion', 1, 400)
+            && textoOpcional('horario', 80)
+            && textoOpcional('zona', 120)
             && d.urgencias is bool
             && d.presupuesto is bool
             && d.ultimaActualizacion == request.time;
@@ -53,7 +66,7 @@ service cloud.firestore {
       // Crear: usuario logueado, a su nombre, solo con campos del formulario
       allow create: if request.auth != null
                     && request.resource.data.usuarioId == request.auth.uid
-                    && request.resource.data.keys().hasAll(camposEditables())
+                    && request.resource.data.keys().hasAll(camposObligatorios())
                     && request.resource.data.keys().hasOnly(camposEditables())
                     && datosValidos();
 
