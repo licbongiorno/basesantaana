@@ -3,6 +3,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Administradores: cuentas con un documento en la colección "admins"
+    // (se crea a mano en la consola; el id es el identificador de la cuenta).
+    function esAdmin() {
+      return request.auth != null
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    match /admins/{uid} {
+      // Cada uno puede ver si es administrador; nadie puede escribir desde la web
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
     // ==========================================
     // SERVICIOS (anuncios de profesionales)
     // ==========================================
@@ -17,8 +29,8 @@ service cloud.firestore {
 
       // Todo lo que el profesional puede escribir desde el formulario
       // (horario y zona son opcionales). "destacado", "verificado", "vistas",
-      // "clicsWhatsapp" y "reportes" NO están: solo los maneja el
-      // administrador (consola de Firebase) o los contadores públicos.
+      // "clicsWhatsapp", "reportes" y "recomendaciones" NO están: los manejan
+      // el administrador o los contadores públicos.
       function camposEditables() {
         return camposObligatorios().concat(['horario', 'zona']);
       }
@@ -80,16 +92,54 @@ service cloud.firestore {
       // y avisar que un dato está mal (suma 1 a "reportes")
       allow update: if sumaUno('vistas') || sumaUno('clicsWhatsapp') || sumaUno('reportes');
 
-      // Borrar: solo el dueño
-      allow delete: if esDueno();
+      // Recomendaciones: el contador sube o baja de a 1 y solo junto con la
+      // recomendación de esa persona (ver la subcolección más abajo)
+      function miRecomendacion() {
+        return /databases/$(database)/documents/servicios/$(docId)/recomendaciones/$(request.auth.uid);
+      }
+      function cambiaRecomendaciones(delta) {
+        return request.auth != null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recomendaciones'])
+            && request.resource.data.recomendaciones == resource.data.get('recomendaciones', 0) + delta;
+      }
+      allow update: if (cambiaRecomendaciones(1) && !exists(miRecomendacion()) && existsAfter(miRecomendacion()))
+                    || (cambiaRecomendaciones(-1) && exists(miRecomendacion()) && !existsAfter(miRecomendacion()));
+
+      // Administrador: verificar, destacar y poner en cero los avisos
+      allow update: if esAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verificado', 'destacado', 'reportes'])
+                    && request.resource.data.get('verificado', false) is bool
+                    && request.resource.data.get('destacado', false) is bool
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['reportes'])
+                        || request.resource.data.reportes == 0);
+
+      // Borrar: el dueño o un administrador
+      allow delete: if esDueno() || esAdmin();
+
+      // ---- Recomendaciones de vecinos: una por cuenta ----
+      match /recomendaciones/{uid} {
+        function perfil() { return /databases/$(database)/documents/servicios/$(docId); }
+
+        // Cada uno ve solo la suya (no se publica quién recomendó a quién)
+        allow get: if request.auth != null && request.auth.uid == uid;
+
+        allow create: if request.auth != null && request.auth.uid == uid
+                      && get(perfil()).data.usuarioId != uid
+                      && request.resource.data.keys().hasOnly(['fecha'])
+                      && request.resource.data.fecha == request.time
+                      && getAfter(perfil()).data.get('recomendaciones', 0) == get(perfil()).data.get('recomendaciones', 0) + 1;
+
+        allow delete: if request.auth != null && request.auth.uid == uid
+                      && getAfter(perfil()).data.get('recomendaciones', 0) == get(perfil()).data.get('recomendaciones', 0) - 1;
+      }
     }
 
     // ==========================================
     // BÚSQUEDAS SIN RESULTADO (qué rubros faltan)
-    // La web solo puede agregar registros; nadie puede leerlos ni
-    // modificarlos desde el sitio. Se consultan en la consola de Firebase.
+    // Cualquiera puede agregar; solo el administrador las lee o borra.
     // ==========================================
     match /busquedas_sin_resultado/{id} {
+      allow read, delete: if esAdmin();
       allow create: if request.resource.data.keys().hasOnly(['termino', 'fecha'])
                     && request.resource.data.termino is string
                     && request.resource.data.termino.size() >= 3
@@ -100,9 +150,10 @@ service cloud.firestore {
     // ==========================================
     // AVISOS DE DATOS INCORRECTOS
     // Cualquier visitante puede avisar que un perfil tiene un dato mal.
-    // Solo se pueden agregar; se leen en la consola de Firebase.
+    // Solo el administrador los lee o los borra.
     // ==========================================
     match /reportes/{id} {
+      allow read, delete: if esAdmin();
       allow create: if request.resource.data.keys().hasAll(['servicioId', 'motivo', 'fecha'])
                     && request.resource.data.keys().hasOnly(['servicioId', 'motivo', 'detalle', 'fecha'])
                     && request.resource.data.servicioId is string

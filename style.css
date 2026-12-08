@@ -40,6 +40,7 @@
     --modal-bg: #1e293b;
 }
 
+[hidden] { display: none !important; }
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif; }
 body { background-color: var(--bg-color); color: var(--text-color); line-height: 1.5; transition: background-color 0.3s, color 0.3s; }
 body.modo-formulario { background-color: var(--card-bg); }
@@ -558,3 +559,16 @@ body.modal-open { overflow: hidden; }
 .dialogo-qr .dialogo-reporte__botones { flex-wrap: wrap; }
 .dialogo-qr .dialogo-reporte__botones > * { flex: 1 1 30%; }
 .dialogo-qr__descargar { text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ==========================================
+   RECOMENDACIONES Y ADMINISTRACIÓN
+   ========================================== */
+.btn-recomendar { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; margin: 1rem 0 0; padding: 0.8rem; border-radius: 12px; border: 1px solid var(--primary-color); background: transparent; color: var(--primary-color); font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: background 0.2s; }
+.btn-recomendar:hover { background: rgba(2, 119, 189, 0.08); }
+.btn-recomendar.activo { background: var(--primary-color); color: #fff; }
+[data-theme="dark"] .btn-recomendar.activo { color: #0f172a; }
+.btn-recomendar:disabled { opacity: 0.6; cursor: wait; }
+.btn-recomendar__n { background: rgba(2, 119, 189, 0.12); border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.85rem; }
+.btn-recomendar.activo .btn-recomendar__n { background: rgba(255, 255, 255, 0.25); }
+.sello-recomendaciones { font-weight: 600; color: var(--primary-color); }
+.enlace-admin { margin-left: 0.5rem; font-weight: 600; color: var(--primary-color); text-decoration: none; }

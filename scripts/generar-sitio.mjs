@@ -21,7 +21,7 @@ const PROYECTO = 'directorio-santa-ana';
 const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
 const LUGAR = 'Villa Parque Santa Ana';
 
-const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'reportar.js', 'qr.js', 'appcheck.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
     'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
 const CARPETAS = ['img'];
 
@@ -127,6 +127,7 @@ ${cuerpo}
     <footer class="footer">
         <p><a href="/">Santa Ana Guía</a> · Directorio de servicios de ${LUGAR}, Córdoba</p>
     </footer>
+    <script defer src="/_vercel/insights/script.js"></script>
     <script type="module" src="/pagina.js"></script>
 </body>
 </html>
@@ -145,12 +146,18 @@ function migas(items) {
 
 const selloVerificado = (p) => p.verificado === true ? '<span class="sello-verificado" role="img" aria-label="Perfil verificado" title="Perfil verificado">✔</span>' : '';
 
+const recomendaciones = (p) => Math.max(0, Number(p.recomendaciones) || 0);
+const selloRecomendaciones = (p) => {
+    const n = recomendaciones(p);
+    return n > 0 ? `<span class="sello-recomendaciones" title="${n === 1 ? '1 vecino lo recomienda' : `${n} vecinos lo recomiendan`}">👍 ${n}</span>` : '';
+};
+
 function tarjeta(p) {
     return `            <article class="tarjeta-servicio ${p.destacado === true ? 'tarjeta-destacada' : ''}">
                 <div class="categoria-tag">${esc(p.rubro)}</div>
                 <h2 class="titulo-con-margen"><a class="tarjeta-enlace" href="${esc(urlProfesional(p.id, p.nombre))}">${esc(p.nombre)}</a>${selloVerificado(p)}</h2>
                 <p class="descripcion">${esc(recortar(p.descripcion, 220))}</p>
-                <div class="info-extra"><span>📍 ${esc(p.ubicacion || 'Consultar')}</span>${p.horario ? `<span>🕒 ${esc(p.horario)}</span>` : ''}</div>
+                <div class="info-extra"><span>📍 ${esc(p.ubicacion || 'Consultar')}</span>${p.horario ? `<span>🕒 ${esc(p.horario)}</span>` : ''}${selloRecomendaciones(p)}</div>
                 <div class="tarjeta-acciones">
                     <a class="btn-whatsapp rounded-button btn-contacto" href="${esc(enlaceWhatsapp(p))}" target="_blank" rel="noopener noreferrer" data-wa-id="${esc(p.id)}">💬 WhatsApp</a>
                     <a class="rounded-button" href="${esc(urlProfesional(p.id, p.nombre))}">Ver perfil</a>
@@ -175,7 +182,8 @@ function negocio(p) {
 function paginaRubro(rubro, perfiles, conteo) {
     const ruta = urlRubro(rubro);
     const ordenados = [...perfiles].sort((a, b) =>
-        (b.destacado === true) - (a.destacado === true) || (b.verificado === true) - (a.verificado === true) || a.nombre.localeCompare(b.nombre, 'es'));
+        (b.destacado === true) - (a.destacado === true) || (b.verificado === true) - (a.verificado === true)
+        || recomendaciones(b) - recomendaciones(a) || a.nombre.localeCompare(b.nombre, 'es'));
     const m = migas([{ nombre: 'Inicio', ruta: '/' }, { nombre: rubro, ruta }]);
     const otros = RUBROS.filter(r => r !== rubro && conteo[r]);
     const n = perfiles.length;
@@ -233,6 +241,7 @@ function paginaProfesional(p, delMismoRubro) {
                 ${fb ? `<a class="btn-social btn-fb" href="${esc(fb)}" target="_blank" rel="noopener noreferrer">Facebook</a>` : ''}
                 <button type="button" class="btn-modal-action btn-compartir-pagina" data-titulo="${esc(p.nombre)}">📤 Compartir</button>
             </div>
+            <button type="button" class="btn-recomendar" data-recomendar-id="${esc(p.id)}" data-cantidad="${recomendaciones(p)}" aria-pressed="false">👍 Lo recomiendo${recomendaciones(p) ? ` <span class="btn-recomendar__n">${recomendaciones(p)}</span>` : ''}</button>
             <button type="button" class="btn-reportar" data-reportar-id="${esc(p.id)}" data-nombre="${esc(p.nombre)}">⚠️ Avisar un dato incorrecto</button>
         </article>
         ${otros.length ? `<section class="pagina-relacionados">
@@ -321,7 +330,8 @@ async function main() {
         const ruta = urlProfesional(p.id, p.nombre);
         if (rutas.has(ruta)) throw new Error(`Dirección repetida: ${ruta}`);
         rutas.add(ruta);
-        const mismos = perfiles.filter(o => o.rubro === p.rubro).sort((a, b) => (b.verificado === true) - (a.verificado === true) || a.nombre.localeCompare(b.nombre, 'es'));
+        const mismos = perfiles.filter(o => o.rubro === p.rubro).sort((a, b) => (b.verificado === true) - (a.verificado === true)
+        || recomendaciones(b) - recomendaciones(a) || a.nombre.localeCompare(b.nombre, 'es'));
         await escribir(`${ruta.slice(1)}.html`, paginaProfesional(p, mismos));
     }
 

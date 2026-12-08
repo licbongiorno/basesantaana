@@ -1,8 +1,10 @@
 // Pruebas de las reglas de Firestore contra el emulador (no toca datos reales).
 // Correr desde tests/: npm run reglas
 import { initializeTestEnvironment, assertSucceeds as ok, assertFails as no } from '@firebase/rules-unit-testing';
-import { doc, setDoc, addDoc, updateDoc, deleteDoc, getDoc, collection, serverTimestamp, increment } from 'firebase/firestore';
+import { doc, setDoc, addDoc, updateDoc, deleteDoc, getDoc, getDocs, collection, serverTimestamp, increment, writeBatch } from 'firebase/firestore';
 import fs from 'fs';
+import * as fsMod from 'firebase/firestore';
+import { alternarRecomendacion, yaRecomendo } from '../recomendar.js';
 const env = await initializeTestEnvironment({ projectId: 'demo-santa-ana', firestore: { rules: fs.readFileSync(new URL('../firestore.rules', import.meta.url),'utf8'), host:'127.0.0.1', port:8085 } });
 const form = (uid) => ({ nombre:'Juan Plomero', categoria:'Plomería', ubicacion:'A domicilio', whatsapp:'3511234567', instagram:'', facebook:'', descripcion:'Arreglos', urgencias:true, presupuesto:false, usuarioId:uid, ultimaActualizacion: serverTimestamp() });
 // documento existente "legado" con campos extra
@@ -61,4 +63,52 @@ await t('horario > 80', no(addDoc(collection(ana,'servicios'), {...form('ana'), 
 await t('zona no texto', no(addDoc(collection(ana,'servicios'), {...form('ana'), zona: 5})));
 await t('edita agregando horario', ok(updateDoc(doc(ana,'servicios','s2'), {...form('ana'), horario:'Lunes a viernes', zona:''})));
 await t('crea sin descripción', no(addDoc(collection(ana,'servicios'), (({descripcion, ...x}) => x)(form('ana')))));
+
+// ---- Recomendaciones ----
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(),'servicios','s3'), { ...form('ana'), ultimaActualizacion: new Date(), reportes: 2 }); });
+const recomendar = (c, uid, quitar = false) => { const b = writeBatch(c); const rec = doc(c,'servicios','s3','recomendaciones',uid);
+  if (quitar) { b.delete(rec); b.update(doc(c,'servicios','s3'), { recomendaciones: increment(-1) }); }
+  else { b.set(rec, { fecha: serverTimestamp() }); b.update(doc(c,'servicios','s3'), { recomendaciones: increment(1) }); }
+  return b.commit(); };
+const carla = env.authenticatedContext('carla').firestore();
+await t('beto recomienda', ok(recomendar(beto, 'beto')));
+await t('beto recomienda dos veces', no(recomendar(beto, 'beto')));
+await t('carla recomienda', ok(recomendar(carla, 'carla')));
+await t('dueña no se recomienda', no(recomendar(ana, 'ana')));
+await t('anónimo no recomienda', no(recomendar(anon, 'x')));
+await t('beto recomienda a nombre de carla', no(recomendar(beto, 'carla')));
+await t('contador +1 sin recomendación', no(updateDoc(doc(beto,'servicios','s3'), { recomendaciones: increment(1) })));
+await t('recomendación sin contador', no(setDoc(doc(env.authenticatedContext('dani').firestore(),'servicios','s3','recomendaciones','dani'), { fecha: serverTimestamp() })));
+await t('contador +5 con recomendación', no((() => { const c = env.authenticatedContext('eli').firestore(); const b = writeBatch(c); b.set(doc(c,'servicios','s3','recomendaciones','eli'), { fecha: serverTimestamp() }); b.update(doc(c,'servicios','s3'), { recomendaciones: increment(5) }); return b.commit(); })()));
+await t('beto ve su recomendación', ok(getDoc(doc(beto,'servicios','s3','recomendaciones','beto'))));
+await t('carla no ve la de beto', no(getDoc(doc(carla,'servicios','s3','recomendaciones','beto'))));
+await t('nadie lista recomendaciones', no(getDocs(collection(carla,'servicios','s3','recomendaciones'))));
+await t('beto saca su recomendación', ok(recomendar(beto, 'beto', true)));
+await t('beto no saca dos veces', no(recomendar(beto, 'beto', true)));
+await t('carla no saca la de beto', no((() => { const b = writeBatch(carla); b.delete(doc(carla,'servicios','s3','recomendaciones','beto')); b.update(doc(carla,'servicios','s3'), { recomendaciones: increment(-1) }); return b.commit(); })()));
+const fede = env.authenticatedContext('fede').firestore();
+await t('recomendar.js: recomienda', (async () => { if (await alternarRecomendacion(fsMod, fede, 's3', 'fede', false) !== true) throw new Error('estado'); })());
+await t('recomendar.js: ve que ya recomendó', (async () => { if (!(await yaRecomendo(fsMod, fede, 's3', 'fede'))) throw new Error('no la ve'); })());
+await t('recomendar.js: saca la recomendación', (async () => { if (await alternarRecomendacion(fsMod, fede, 's3', 'fede', true) !== false) throw new Error('estado'); })());
+await t('contador quedó en 1', (async () => { const d = await getDoc(doc(anon,'servicios','s3')); if (d.data().recomendaciones !== 1) throw new Error('vale ' + d.data().recomendaciones); })());
+
+// ---- Administrador ----
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(),'admins','jefa'), { nombre: 'Jefa' }); });
+const jefa = env.authenticatedContext('jefa').firestore();
+await t('admin se reconoce', ok(getDoc(doc(jefa,'admins','jefa'))));
+await t('otro no lee admins ajenos', no(getDoc(doc(beto,'admins','jefa'))));
+await t('nadie se hace admin', no(setDoc(doc(beto,'admins','beto'), { nombre: 'yo' })));
+await t('admin verifica', ok(updateDoc(doc(jefa,'servicios','s3'), { verificado: true })));
+await t('admin destaca', ok(updateDoc(doc(jefa,'servicios','s3'), { destacado: true })));
+await t('admin pone avisos en 0', ok(updateDoc(doc(jefa,'servicios','s3'), { reportes: 0 })));
+await t('admin no pone avisos en 7', no(updateDoc(doc(jefa,'servicios','s3'), { reportes: 7 })));
+await t('admin no cambia el nombre', no(updateDoc(doc(jefa,'servicios','s3'), { nombre: 'Otro' })));
+await t('admin no infla recomendaciones', no(updateDoc(doc(jefa,'servicios','s3'), { recomendaciones: 99 })));
+await t('verificado debe ser sí/no', no(updateDoc(doc(jefa,'servicios','s3'), { verificado: 'si' })));
+await t('no admin no verifica', no(updateDoc(doc(beto,'servicios','s3'), { verificado: true })));
+await t('admin lee avisos', ok(getDocs(collection(jefa,'reportes'))));
+await t('admin lee búsquedas', ok(getDocs(collection(jefa,'busquedas_sin_resultado'))));
+await t('usuario común no lee avisos', no(getDocs(collection(beto,'reportes'))));
+await t('admin borra un aviso', ok(addDoc(collection(anon,'reportes'), { servicioId:'s3', motivo:'otro', fecha: serverTimestamp() }).catch(()=>{}).then(async () => { const l = await getDocs(collection(jefa,'reportes')); await deleteDoc(l.docs[0].ref); })));
+await t('admin borra un anuncio ajeno', ok(deleteDoc(doc(jefa,'servicios','s3'))));
 console.log(r.join('\n')); await env.cleanup(); process.exit(r.some(x=>x.startsWith('FAIL'))?1:0);

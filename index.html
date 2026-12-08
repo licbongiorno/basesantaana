@@ -75,6 +75,7 @@
                 💡<span class="ocultar-movil"> Sugerencias</span>
             </a>
             <button id="btn-publicar" class="btn-publicar" aria-label="Mi perfil">👤<span class="ocultar-movil"> Mi Perfil / Favoritos</span></button>
+            <button id="btn-instalar" class="btn-publicar" hidden aria-label="Instalar la app en tu celular">📲<span class="ocultar-movil"> Instalar app</span></button>
             <button id="btn-theme-toggle" class="btn-icon" aria-label="Cambiar modo">🌙</button>
         </div>
         
@@ -133,7 +134,7 @@
 
             <div id="seccion-dashboard" class="hidden">
                 <div class="panel-encabezado panel-encabezado--dashboard">
-                    <p class="texto-muted">Gestioná tu información.</p>
+                    <p class="texto-muted">Gestioná tu información. <a id="enlace-admin" class="enlace-admin" href="/admin" hidden>🛠 Administración</a></p>
                     <button id="btn-logout" class="btn-publicar btn-logout">Cerrar Sesión</button>
                 </div>
 
@@ -253,6 +254,7 @@
 </style>
 </footer>
 
+    <script defer src="/_vercel/insights/script.js"></script>
     <script type="module" src="app.js"></script>
 </body>
 </html>
