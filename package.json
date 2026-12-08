@@ -1,0 +1,12 @@
+{
+  "name": "santa-ana-guia",
+  "private": true,
+  "type": "module",
+  "description": "Santa Ana Guía: directorio de profesionales de Villa Parque Santa Ana",
+  "scripts": {
+    "build": "node scripts/generar-sitio.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

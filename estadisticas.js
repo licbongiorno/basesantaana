@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { RUBROS, rubroCanonico, urlProfesional } from "./rubros.js";
 
 // Misma configuración pública que app.js
 const app = initializeApp({
@@ -23,15 +24,6 @@ const num = (n) => Number(n) || 0;
 const fmt = (n) => n.toLocaleString('es-AR');
 const pct = (a, b) => b > 0 ? `${(a / b * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %` : '—';
 
-// Lista oficial de rubros: se toma del formulario de la guía para no duplicarla
-async function rubrosOficiales() {
-    try {
-        const html = await (await fetch('/')).text();
-        const docHtml = new DOMParser().parseFromString(html, 'text/html');
-        return [...docHtml.querySelectorAll('#categoria option')].map(o => o.value).filter(Boolean);
-    } catch (e) { return []; }
-}
-
 function tabla(columnas, filas) {
     const th = columnas.map(c => `<th class="${c.num ? 'num' : ''}">${c.titulo}</th>`).join('');
     const tr = filas.map(f => `<tr>${columnas.map(c => `<td class="${c.num ? 'num' : ''} ${c.clase || ''}">${c.valor(f)}</td>`).join('')}</tr>`).join('');
@@ -39,8 +31,10 @@ function tabla(columnas, filas) {
 }
 
 async function cargar() {
-    const [snap, oficiales] = await Promise.all([getDocs(collection(db, 'servicios')), rubrosOficiales()]);
-    const perfiles = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const snap = await getDocs(collection(db, 'servicios'));
+    const oficiales = RUBROS.filter(r => r !== 'Otros');
+    // Los nombres de rubro viejos se agrupan con su equivalente actual (ver rubros.js)
+    const perfiles = snap.docs.map(d => ({ id: d.id, ...d.data() })).map(p => ({ ...p, categoria: rubroCanonico(p.categoria) }));
 
     const totalVistas = perfiles.reduce((s, p) => s + num(p.vistas), 0);
     const totalClics = perfiles.reduce((s, p) => s + num(p.clicsWhatsapp), 0);
@@ -48,7 +42,7 @@ async function cargar() {
     // Por rubro
     const porRubro = {};
     perfiles.forEach(p => {
-        const r = p.categoria || 'Sin rubro';
+        const r = p.categoria;
         porRubro[r] ??= { rubro: r, perfiles: 0, vistas: 0, clics: 0 };
         porRubro[r].perfiles++; porRubro[r].vistas += num(p.vistas); porRubro[r].clics += num(p.clicsWhatsapp);
     });
@@ -94,7 +88,7 @@ async function cargar() {
         <section class="est-seccion">
             <h2>Los 10 más contactados</h2>
             ${tabla([
-                { titulo: 'Profesional', valor: p => `<a href="/?id=${encodeURIComponent(p.id)}">${esc(p.nombre)}</a>${p.verificado === true ? ' ✔' : ''}`, clase: 'nombre' },
+                { titulo: 'Profesional', valor: p => `<a href="${urlProfesional(p.id, p.nombre)}">${esc(p.nombre)}</a>${p.verificado === true ? ' ✔' : ''}`, clase: 'nombre' },
                 { titulo: 'Rubro', valor: p => esc(p.categoria) },
                 { titulo: 'Vistas', valor: p => fmt(num(p.vistas)), num: true },
                 { titulo: 'WhatsApp', valor: p => fmt(num(p.clicsWhatsapp)), num: true },
@@ -105,7 +99,7 @@ async function cargar() {
             <h2>Para revisar: ${fmt(desactualizados.length)} perfiles sin actualizar hace más de un año</h2>
             <p class="est-ayuda">Puede que hayan cambiado de número o dejado de trabajar. Vale la pena escribirles.</p>
             ${desactualizados.length ? tabla([
-                { titulo: 'Profesional', valor: p => `<a href="/?id=${encodeURIComponent(p.id)}">${esc(p.nombre)}</a>`, clase: 'nombre' },
+                { titulo: 'Profesional', valor: p => `<a href="${urlProfesional(p.id, p.nombre)}">${esc(p.nombre)}</a>`, clase: 'nombre' },
                 { titulo: 'Rubro', valor: p => esc(p.categoria) },
                 { titulo: 'Última actualización', valor: p => { const f = p.ultimaActualizacion?.toDate?.(); return f ? f.toLocaleDateString('es-AR') : 'Sin fecha'; } },
             ], desactualizados) : '<p>Todos los perfiles se actualizaron en el último año.</p>'}

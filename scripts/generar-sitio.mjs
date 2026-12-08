@@ -1,0 +1,336 @@
+// ==========================================
+// Genera el sitio publicado en dist/:
+//   - copia la guía (index.html, app.js, estilos, imágenes…)
+//   - crea una página por rubro      → /rubro/<rubro>
+//   - crea una página por profesional → /profesional/<nombre>-<id>
+//   - arma sitemap.xml, 404.html y los enlaces por rubro de la portada
+// Lo ejecuta Vercel en cada publicación (ver vercel.json). Si no puede leer
+// los datos, falla a propósito: Vercel mantiene la versión anterior.
+//
+// Uso local:  node scripts/generar-sitio.mjs
+// ==========================================
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional } from '../rubros.js';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = path.join(RAIZ, 'dist');
+const SITIO = 'https://basesantaana.vercel.app';
+const PROYECTO = 'directorio-santa-ana';
+const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
+const LUGAR = 'Villa Parque Santa Ana';
+
+const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+    'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
+const CARPETAS = ['img'];
+
+// ---------- Datos ----------
+function valor(v) {
+    if (!v) return undefined;
+    if ('stringValue' in v) return v.stringValue;
+    if ('booleanValue' in v) return v.booleanValue;
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return v.doubleValue;
+    if ('timestampValue' in v) return new Date(v.timestampValue);
+    if ('nullValue' in v) return null;
+    if ('arrayValue' in v) return (v.arrayValue.values || []).map(valor);
+    if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, valor(x)]));
+    return undefined;
+}
+
+async function leerServicios() {
+    const docs = [];
+    let token = '';
+    do {
+        const url = `https://firestore.googleapis.com/v1/projects/${PROYECTO}/databases/(default)/documents/servicios`
+            + `?pageSize=300&key=${API_KEY}${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Firestore respondió ${res.status}: ${(await res.text()).slice(0, 300)}`);
+        const json = await res.json();
+        for (const d of json.documents || []) {
+            const campos = Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, valor(v)]));
+            docs.push({ ...campos, id: d.name.split('/').pop(), actualizado: campos.ultimaActualizacion || new Date(d.updateTime) });
+        }
+        token = json.nextPageToken || '';
+    } while (token);
+    return docs
+        .filter(d => d.nombre && d.whatsapp)
+        .map(d => ({ ...d, rubro: rubroCanonico(d.categoria) }));
+}
+
+// ---------- Utilidades ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const jsonLd = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
+const recortar = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s; };
+const mesAnio = (f) => f instanceof Date && !isNaN(f) ? f.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'America/Argentina/Cordoba' }) : '';
+
+function numeroWhatsapp(numero) {
+    let d = String(numero || '').replace(/\D/g, '');
+    if (!d.startsWith('549') && !d.startsWith('54')) d = '549' + d;
+    return d;
+}
+const enlaceWhatsapp = (p) => `https://wa.me/${numeroWhatsapp(p.whatsapp)}?text=${encodeURIComponent(`Hola ${p.nombre}, vi tu anuncio de ${p.rubro} en Santa Ana Guía. Quería hacerte una consulta...`)}`;
+
+// Mismo criterio que formatearEnlace() de app.js, pero solo devuelve https
+function enlaceRed(texto, red) {
+    let t = String(texto || '').trim();
+    if (!t) return '';
+    const dominio = red === 'instagram' ? 'instagram.com' : 'facebook.com';
+    let url;
+    if (/^https?:\/\//i.test(t)) url = t;
+    else if (t.toLowerCase().includes(dominio)) url = 'https://' + t.replace(/^\/+/, '');
+    else url = `https://www.${dominio}/${encodeURIComponent(t.replace(/^@/, '').replace(/\s+/g, ''))}`;
+    try { const u = new URL(url); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : ''; } catch { return ''; }
+}
+
+// ---------- Plantillas ----------
+function pagina({ titulo, descripcion, ruta, cuerpo, datos = [], tipoOg = 'website', idProfesional = '', indexar = true }) {
+    const url = SITIO + ruta;
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${esc(titulo)}</title>
+    <meta name="description" content="${esc(descripcion)}">
+    ${indexar ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" content="noindex">'}
+    <meta property="og:type" content="${tipoOg}">
+    <meta property="og:site_name" content="Santa Ana Guía">
+    <meta property="og:locale" content="es_AR">
+    <meta property="og:title" content="${esc(titulo)}">
+    <meta property="og:description" content="${esc(descripcion)}">
+    <meta property="og:url" content="${esc(url)}">
+    <meta property="og:image" content="${SITIO}/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="theme-color" content="#0277bd">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    ${datos.map(jsonLd).join('\n    ')}
+</head>
+<body class="pagina-estatica"${idProfesional ? ` data-id="${esc(idProfesional)}"` : ''}>
+    <header class="pagina-header">
+        <a class="pagina-marca" href="/">Santa Ana Guía</a>
+        <a class="pagina-buscar" href="/">🔍 Buscar en la guía</a>
+    </header>
+    <main class="pagina-contenido">
+${cuerpo}
+    </main>
+    <footer class="footer">
+        <p><a href="/">Santa Ana Guía</a> · Directorio de servicios de ${LUGAR}, Córdoba</p>
+    </footer>
+    <script type="module" src="/pagina.js"></script>
+</body>
+</html>
+`;
+}
+
+function migas(items) {
+    const html = `        <nav class="migas" aria-label="Ruta de navegación"><ol>${items.map((it, i) =>
+        i === items.length - 1 ? `<li aria-current="page">${esc(it.nombre)}</li>` : `<li><a href="${esc(it.ruta)}">${esc(it.nombre)}</a></li>`).join('')}</ol></nav>`;
+    const datos = {
+        '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+        itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.nombre, item: SITIO + it.ruta })),
+    };
+    return { html, datos };
+}
+
+const selloVerificado = (p) => p.verificado === true ? '<span class="sello-verificado" role="img" aria-label="Perfil verificado" title="Perfil verificado">✔</span>' : '';
+
+function tarjeta(p) {
+    return `            <article class="tarjeta-servicio ${p.destacado === true ? 'tarjeta-destacada' : ''}">
+                <div class="categoria-tag">${esc(p.rubro)}</div>
+                <h2 class="titulo-con-margen"><a class="tarjeta-enlace" href="${esc(urlProfesional(p.id, p.nombre))}">${esc(p.nombre)}</a>${selloVerificado(p)}</h2>
+                <p class="descripcion">${esc(recortar(p.descripcion, 220))}</p>
+                <div class="info-extra"><span>📍 ${esc(p.ubicacion || 'Consultar')}</span></div>
+                <div class="tarjeta-acciones">
+                    <a class="btn-whatsapp rounded-button btn-contacto" href="${esc(enlaceWhatsapp(p))}" target="_blank" rel="noopener noreferrer" data-wa-id="${esc(p.id)}">💬 WhatsApp</a>
+                    <a class="rounded-button" href="${esc(urlProfesional(p.id, p.nombre))}">Ver perfil</a>
+                </div>
+            </article>`;
+}
+
+function negocio(p) {
+    const redes = [enlaceRed(p.instagram, 'instagram'), enlaceRed(p.facebook, 'facebook')].filter(Boolean);
+    return {
+        '@context': 'https://schema.org', '@type': 'LocalBusiness',
+        name: p.nombre, description: recortar(p.descripcion, 300),
+        url: SITIO + urlProfesional(p.id, p.nombre),
+        telephone: '+' + numeroWhatsapp(p.whatsapp),
+        image: `${SITIO}/og-image.jpg`,
+        address: { '@type': 'PostalAddress', addressLocality: LUGAR, addressRegion: 'Córdoba', addressCountry: 'AR' },
+        areaServed: LUGAR,
+        ...(redes.length ? { sameAs: redes } : {}),
+    };
+}
+
+function paginaRubro(rubro, perfiles, conteo) {
+    const ruta = urlRubro(rubro);
+    const ordenados = [...perfiles].sort((a, b) =>
+        (b.destacado === true) - (a.destacado === true) || (b.verificado === true) - (a.verificado === true) || a.nombre.localeCompare(b.nombre, 'es'));
+    const m = migas([{ nombre: 'Inicio', ruta: '/' }, { nombre: rubro, ruta }]);
+    const otros = RUBROS.filter(r => r !== rubro && conteo[r]);
+    const n = perfiles.length;
+    const cuerpo = `${m.html}
+        <h1 class="pagina-titulo">${esc(rubro)} en ${LUGAR}</h1>
+        <p class="pagina-intro">${n === 1 ? '1 profesional' : `${n} profesionales`} de ${esc(rubro.toLowerCase())} en ${LUGAR}, Córdoba. Contacto directo por WhatsApp, sin intermediarios.</p>
+        <div class="grid-servicios">
+${ordenados.map(tarjeta).join('\n')}
+        </div>
+        <section class="pagina-cta">
+            <h2>¿Trabajás en ${esc(rubro.toLowerCase())}?</h2>
+            <p>Publicá tu servicio gratis en 2 minutos y que los vecinos te encuentren.</p>
+            <a class="rounded-button btn-cta-publicar" href="/?publicar=1">Publicar mi servicio gratis</a>
+        </section>
+        ${otros.length ? `<nav class="pagina-rubros" aria-label="Otros rubros"><h2>Otros rubros</h2><ul>${otros.map(r => `<li><a href="${esc(urlRubro(r))}">${esc(r)} <span>(${conteo[r]})</span></a></li>`).join('')}</ul></nav>` : ''}`;
+    return pagina({
+        titulo: `${rubro} en ${LUGAR} | Santa Ana Guía`,
+        descripcion: `${n === 1 ? 'Un profesional' : `${n} profesionales`} de ${rubro} en ${LUGAR}, Córdoba: ${recortar(ordenados.map(p => p.nombre).join(', '), 110)}. Contacto directo por WhatsApp.`,
+        ruta, cuerpo,
+        datos: [m.datos, {
+            '@context': 'https://schema.org', '@type': 'ItemList', name: `${rubro} en ${LUGAR}`,
+            itemListElement: ordenados.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: SITIO + urlProfesional(p.id, p.nombre), name: p.nombre })),
+        }],
+    });
+}
+
+function paginaProfesional(p, delMismoRubro) {
+    const ruta = urlProfesional(p.id, p.nombre);
+    const m = migas([{ nombre: 'Inicio', ruta: '/' }, { nombre: p.rubro, ruta: urlRubro(p.rubro) }, { nombre: p.nombre, ruta }]);
+    const badges = [
+        p.verificado === true && '<span class="badge badge-verificado">✔ VERIFICADO</span>',
+        p.destacado === true && '<span class="badge badge-destacado">DESTACADO</span>',
+        p.urgencias === true && '<span class="badge badge-red">URGENCIAS 24H</span>',
+        p.presupuesto === true && '<span class="badge badge-blue">PRESUPUESTO SIN CARGO</span>',
+    ].filter(Boolean).join('');
+    const ig = enlaceRed(p.instagram, 'instagram'), fb = enlaceRed(p.facebook, 'facebook');
+    const actualizado = mesAnio(p.ultimaActualizacion);
+    const otros = delMismoRubro.filter(o => o.id !== p.id).slice(0, 6);
+    const cuerpo = `${m.html}
+        <article class="perfil">
+            <a class="categoria-tag" href="${esc(urlRubro(p.rubro))}">${esc(p.rubro)}</a>
+            <h1 class="pagina-titulo">${esc(p.nombre)}${selloVerificado(p)}</h1>
+            ${badges ? `<div class="badges-container">${badges}</div>` : ''}
+            <div class="modal-sobre">
+                <h2 class="modal-sobre__titulo">Sobre el servicio</h2>
+                <p class="modal-sobre__texto">${esc(p.descripcion)}</p>
+            </div>
+            <p class="modal-dato"><strong>Modalidad:</strong> ${esc(p.ubicacion || 'Consultar')}</p>
+            <p class="modal-dato"><strong>Zona:</strong> ${LUGAR}, Córdoba</p>
+            ${actualizado ? `<p class="modal-actualizado">Datos actualizados en ${esc(actualizado)}</p>` : ''}
+            <div class="perfil-acciones">
+                <a class="btn-whatsapp rounded-button btn-contacto btn-contacto--grande" href="${esc(enlaceWhatsapp(p))}" target="_blank" rel="noopener noreferrer" data-wa-id="${esc(p.id)}">💬 Escribir por WhatsApp</a>
+                ${ig ? `<a class="btn-social btn-ig" href="${esc(ig)}" target="_blank" rel="noopener noreferrer">Instagram</a>` : ''}
+                ${fb ? `<a class="btn-social btn-fb" href="${esc(fb)}" target="_blank" rel="noopener noreferrer">Facebook</a>` : ''}
+                <button type="button" class="btn-modal-action btn-compartir-pagina" data-titulo="${esc(p.nombre)}">📤 Compartir</button>
+            </div>
+        </article>
+        ${otros.length ? `<section class="pagina-relacionados">
+            <h2>Más profesionales de ${esc(p.rubro.toLowerCase())}</h2>
+            <div class="grid-servicios">
+${otros.map(tarjeta).join('\n')}
+            </div>
+            <p><a href="${esc(urlRubro(p.rubro))}">Ver todos los de ${esc(p.rubro)} →</a></p>
+        </section>` : `<p class="pagina-volver"><a href="/">← Ver todos los profesionales de la guía</a></p>`}`;
+    return pagina({
+        titulo: `${p.nombre} - ${p.rubro} en ${LUGAR} | Santa Ana Guía`,
+        descripcion: `${p.nombre}, ${p.rubro.toLowerCase()} en ${LUGAR}. ${recortar(p.descripcion, 120)} Contacto por WhatsApp.`,
+        ruta, cuerpo, tipoOg: 'profile', idProfesional: p.id,
+        datos: [m.datos, negocio(p)],
+    });
+}
+
+function pagina404() {
+    return pagina({
+        titulo: 'Página no encontrada | Santa Ana Guía',
+        descripcion: 'La página que buscás no existe o cambió de dirección.',
+        ruta: '/404', indexar: false,
+        cuerpo: `        <section class="pagina-404">
+            <h1 class="pagina-titulo">No encontramos esta página</h1>
+            <p class="pagina-intro" id="mensaje-404">Puede que el profesional haya cambiado su nombre o ya no esté en la guía.</p>
+            <a class="rounded-button btn-cta-publicar" href="/">Ir a la guía</a>
+        </section>
+        <script type="module">
+            // Si es un perfil que cambió de nombre, el id sigue al final de la dirección:
+            // la guía lo abre (o avisa que ya no está disponible).
+            import { idDesdeUrlProfesional } from '/rubros.js';
+            const id = idDesdeUrlProfesional(location.pathname);
+            if (id) { document.getElementById('mensaje-404').textContent = 'Buscando el perfil…'; location.replace('/?id=' + encodeURIComponent(id)); }
+        </script>`,
+    });
+}
+
+function sitemap(perfiles, rubrosConDatos) {
+    const fecha = (d) => (d instanceof Date && !isNaN(d) ? d : new Date()).toISOString().slice(0, 10);
+    const masNueva = (lista) => new Date(Math.max(...lista.map(p => +p.actualizado || 0)));
+    const urls = [
+        { loc: SITIO + '/', lastmod: fecha(masNueva(perfiles)), prioridad: '1.0' },
+        ...rubrosConDatos.map(r => ({ loc: SITIO + urlRubro(r), lastmod: fecha(masNueva(perfiles.filter(p => p.rubro === r))), prioridad: '0.8' })),
+        ...perfiles.map(p => ({ loc: SITIO + urlProfesional(p.id, p.nombre), lastmod: fecha(p.actualizado), prioridad: '0.6' })),
+    ];
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(u => `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <priority>${u.prioridad}</priority>\n  </url>`).join('\n')}
+</urlset>
+`;
+}
+
+// Enlaces por rubro en la portada (sirven a Google para descubrir las páginas)
+function enlacesPortada(rubrosConDatos, conteo) {
+    return `<nav class="rubros-portada" aria-label="Profesionales por rubro">
+            <h2>Buscá por rubro</h2>
+            <ul>${rubrosConDatos.map(r => `<li><a href="${esc(urlRubro(r))}">${esc(r)} <span>(${conteo[r]})</span></a></li>`).join('')}</ul>
+        </nav>`;
+}
+
+// ---------- Generación ----------
+async function escribir(rel, contenido) {
+    const destino = path.join(DIST, rel);
+    await fs.mkdir(path.dirname(destino), { recursive: true });
+    await fs.writeFile(destino, contenido);
+}
+
+async function main() {
+    const perfiles = await leerServicios();
+    if (perfiles.length === 0) throw new Error('No se leyó ningún profesional: no se publica un sitio vacío.');
+
+    await fs.rm(DIST, { recursive: true, force: true });
+    await fs.mkdir(DIST, { recursive: true });
+    for (const f of ARCHIVOS) await fs.copyFile(path.join(RAIZ, f), path.join(DIST, f));
+    for (const c of CARPETAS) await fs.cp(path.join(RAIZ, c), path.join(DIST, c), { recursive: true });
+
+    const conteo = {};
+    perfiles.forEach(p => { conteo[p.rubro] = (conteo[p.rubro] || 0) + 1; });
+    const rubrosConDatos = RUBROS.filter(r => conteo[r]);
+
+    for (const r of rubrosConDatos) {
+        await escribir(`${urlRubro(r).slice(1)}.html`, paginaRubro(r, perfiles.filter(p => p.rubro === r), conteo));
+    }
+    const rutas = new Set();
+    for (const p of perfiles) {
+        const ruta = urlProfesional(p.id, p.nombre);
+        if (rutas.has(ruta)) throw new Error(`Dirección repetida: ${ruta}`);
+        rutas.add(ruta);
+        const mismos = perfiles.filter(o => o.rubro === p.rubro).sort((a, b) => (b.verificado === true) - (a.verificado === true) || a.nombre.localeCompare(b.nombre, 'es'));
+        await escribir(`${ruta.slice(1)}.html`, paginaProfesional(p, mismos));
+    }
+
+    await escribir('404.html', pagina404());
+    await escribir('sitemap.xml', sitemap(perfiles, rubrosConDatos));
+
+    const portada = await fs.readFile(path.join(RAIZ, 'index.html'), 'utf8');
+    if (!portada.includes('<!-- RUBROS_ENLACES -->')) throw new Error('Falta <!-- RUBROS_ENLACES --> en index.html');
+    await escribir('index.html', portada.replace('<!-- RUBROS_ENLACES -->', enlacesPortada(rubrosConDatos, conteo)));
+
+    console.log(`Sitio generado en dist/: ${perfiles.length} profesionales, ${rubrosConDatos.length} rubros, ${rutas.size + rubrosConDatos.length + 1} URLs en el sitemap.`);
+}
+
+main().catch(err => { console.error('ERROR al generar el sitio:', err.message); process.exit(1); });
