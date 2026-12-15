@@ -1,44 +1,35 @@
-# Pasos pendientes en Firebase y GitHub
+# Estado del proyecto y pasos pendientes
 
-La web ya funciona sin estos pasos. Mientras no estén hechos, los vecinos pueden cargar
-los datos nuevos de la ficha (horarios, dirección, mapa, teléfono, pagos…), pero se guardan
-solo en su celular; se suben solos apenas se hagan los pasos 1 o 2 (el paso 1 ya está hecho) y la persona vuelva a entrar.
+Última revisión: 15 de diciembre de 2026.
 
-> **Qué depende de las reglas nuevas:** horarios, mapa, pagos, fecha de alta, "Le compro al barrio",
-> beneficios y la **Agenda del barrio**. Hasta que se publiquen, la agenda no aparece en la portada
-> y la red del barrio (/red) se ve con los vecinos pero sin conexiones.
+## Ya está hecho
 
-## 1. Publicar las reglas nuevas automáticamente (recomendado, una sola vez)
+- **Reglas de Firebase:** se publican solas desde GitHub cada vez que cambian (el secreto
+  `FIREBASE_SERVICE_ACCOUNT` ya está cargado). Horarios, mapa, pagos, beneficios, agenda y
+  red del barrio funcionan con los datos reales.
+- **Fotos gratis:** se achican en el celular y se guardan en Firestore (colección `fotos`),
+  sin Firebase Storage ni plan Blaze. La web las muestra en `/foto/<nombre>`.
+- **Pruebas automáticas:** reglas (emulador) y sitio (navegador) corren en cada cambio.
+- **Respaldo diario** de los anuncios en la pestaña Actions (se guarda 90 días).
+- **GitHub Actions** actualizadas a Node 22 (Node 20 deja de estar disponible en GitHub).
 
-Con esto, cada vez que cambien las reglas, GitHub las publica solo después de probarlas.
+## Falta un solo paso (5 minutos): actualización diaria de las páginas de Google
 
-1. Entrá a https://console.cloud.google.com/iam-admin/serviceaccounts?project=directorio-santa-ana
-2. **Crear cuenta de servicio** → nombre `publicar-reglas` → Crear y continuar.
-3. Dale estos dos roles y terminá:
-   - **Administrador de Firebase Rules** (Firebase Rules Admin)
-   - **Consumidor de Service Usage** (Service Usage Consumer)
-4. Abrí la cuenta creada → pestaña **Claves** → Agregar clave → Crear clave nueva → **JSON**.
-   Se descarga un archivo.
-5. En GitHub: https://github.com/licbongiorno/basesantaana/settings/secrets/actions
-   → **New repository secret** → nombre `FIREBASE_SERVICE_ACCOUNT` → pegá todo el contenido del archivo → Guardar.
-   Después borrá el archivo de tu compu.
-6. En GitHub → pestaña **Actions** → "Publicar reglas de Firebase" → **Run workflow**.
+La tarea diaria que regenera las páginas por rubro, zona y ficha corre, pero hoy **no hace nada**
+porque falta el secreto `VERCEL_DEPLOY_HOOK`. Sin él, una ficha nueva aparece enseguida en la
+portada, pero su página propia (la que encuentra Google) recién se crea con el próximo cambio de código.
 
-## 2. (Alternativa manual) Pegar las reglas a mano
+1. Vercel → proyecto **basesantaana** → Settings → Git → **Deploy Hooks** →
+   nombre `diario`, rama `main` → Create Hook. Copiá la URL.
+2. GitHub → https://github.com/licbongiorno/basesantaana/settings/secrets/actions →
+   **New repository secret** → nombre `VERCEL_DEPLOY_HOOK` → pegá la URL → Guardar.
+3. GitHub → pestaña **Actions** → "Actualizar páginas del sitio" → **Run workflow** para probarlo.
 
-Si preferís no hacer el paso 1: Firebase Console → Firestore Database → **Reglas** →
-reemplazá todo por el contenido de `firestore.rules` de este repositorio → **Publicar**.
+## Recomendado antes de presentar en la Municipalidad
 
-## 3. Fotos: ya están activas y son gratis
-
-No hace falta Firebase Storage ni el plan Blaze. Las fotos se achican en el celular
-(logo ~20–40 KB, fotos hasta ~140 KB) y se guardan como texto dentro de Firestore, en la
-colección `fotos`, igual que en Red Ariadna. La web las muestra en `/foto/<nombre>`
-(`api/foto.js`), y Vercel las guarda en su caché, así que Firestore se lee una sola vez por foto.
-Con el plan gratuito de Firestore (1 GB) entran miles de fotos.
-
-## 4. Actualización diaria de las páginas de Google
-
-Ya existe la tarea diaria que regenera las páginas por rubro y por ficha. Necesita el secreto
-`VERCEL_DEPLOY_HOOK` en GitHub (Vercel → proyecto → Settings → Git → Deploy Hooks → crear uno
-para `main` y pegar la URL como secreto). Si ya lo cargaste, no hay que hacer nada.
+- **Dominio propio** (por ejemplo `santaanaguia.com.ar`, se registra por año en NIC Argentina):
+  Vercel → Settings → Domains. Se ve más serio que `basesantaana.vercel.app` en un cartel o folleto.
+- **Revisar las fichas en "Otros"** (8 de 41): pasarlas a un rubro existente o crear el rubro
+  que corresponda desde la administración, para que se encuentren mejor.
+- **Sumar conexiones a la red del barrio:** hoy hay 1. Pedirle a cada vecino que marque en su
+  ficha a quién le compra (Mi perfil → "Le compro al barrio").
