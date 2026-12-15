@@ -45,9 +45,22 @@
 <body>
 
     <!-- ===================== SPLASH SCREEN ===================== -->
-    <div id="splash-screen" aria-hidden="true">
-        <svg class="splash-logo" viewBox="130 236 820 596" role="img" aria-label="Villa Parque Santa Ana">
+    <!-- Intro: se arma el arcoíris y de cada rayo nace un vecino que ofrece algo
+         (pizzería, plomería, panadería…). Se conectan entre sí y el circuito se
+         cierra por el barrio: lo que se compra acá, vuelve acá. -->
+    <div id="splash-screen">
+      <div class="splash-escena" aria-hidden="true">
+        <svg class="splash-logo" viewBox="-60 70 1200 770">
         <defs><clipPath id="splash-horizonte"><rect x="130" y="236" width="820" height="440"/></clipPath></defs>
+        <g class="red" aria-hidden="true">
+<g class="red-cuerdas"><path class="red-cuerda" style="--i:0" pathLength="1" d="M35 663Q154.8 537.8 131.4 366.2"/><path class="red-cuerda" style="--i:1" pathLength="1" d="M59.7 506.9Q212.3 424.9 243.2 254.4"/><path class="red-cuerda" style="--i:2" pathLength="1" d="M131.4 366.2Q301.9 335.3 383.9 182.7"/><path class="red-cuerda" style="--i:3" pathLength="1" d="M243.2 254.4Q414.8 277.8 540 158"/><path class="red-cuerda" style="--i:4" pathLength="1" d="M383.9 182.7Q540 258 696.1 182.7"/><path class="red-cuerda" style="--i:5" pathLength="1" d="M540 158Q665.2 277.8 836.8 254.4"/><path class="red-cuerda" style="--i:6" pathLength="1" d="M696.1 182.7Q778.1 335.3 948.6 366.2"/><path class="red-cuerda" style="--i:7" pathLength="1" d="M836.8 254.4Q867.7 424.9 1020.3 506.9"/><path class="red-cuerda" style="--i:8" pathLength="1" d="M948.6 366.2Q925.2 537.8 1045 663"/></g>
+<g class="red-hilos"><path class="red-hilo" style="--i:0;stroke:#ff595e" pathLength="1" d="M135 663L35 663"/><path class="red-hilo" style="--i:1;stroke:#ff924c" pathLength="1" d="M154.8 537.8L59.7 506.9"/><path class="red-hilo" style="--i:2;stroke:#ffca3a" pathLength="1" d="M212.3 424.9L131.4 366.2"/><path class="red-hilo" style="--i:3;stroke:#8ac926" pathLength="1" d="M301.9 335.3L243.2 254.4"/><path class="red-hilo" style="--i:4;stroke:#1982c4" pathLength="1" d="M414.8 277.8L383.9 182.7"/><path class="red-hilo" style="--i:5;stroke:#4267ac" pathLength="1" d="M540 258L540 158"/><path class="red-hilo" style="--i:6;stroke:#1982c4" pathLength="1" d="M665.2 277.8L696.1 182.7"/><path class="red-hilo" style="--i:7;stroke:#8ac926" pathLength="1" d="M778.1 335.3L836.8 254.4"/><path class="red-hilo" style="--i:8;stroke:#ffca3a" pathLength="1" d="M867.7 424.9L948.6 366.2"/><path class="red-hilo" style="--i:9;stroke:#ff924c" pathLength="1" d="M925.2 537.8L1020.3 506.9"/><path class="red-hilo" style="--i:10;stroke:#ff595e" pathLength="1" d="M945 663L1045 663"/></g>
+<g class="red-lazos"><path class="red-lazo" style="--i:0" pathLength="1" d="M-3.5 623A545 545 0 0 1 10.7 533"/><path class="red-lazo" style="--i:1" pathLength="1" d="M35.4 457A545 545 0 0 1 76.8 375.9"/><path class="red-lazo" style="--i:2" pathLength="1" d="M123.8 311.2A545 545 0 0 1 188.2 246.8"/><path class="red-lazo" style="--i:3" pathLength="1" d="M252.9 199.8A545 545 0 0 1 334 158.4"/><path class="red-lazo" style="--i:4" pathLength="1" d="M410 133.7A545 545 0 0 1 500 119.5"/><path class="red-lazo" style="--i:5" pathLength="1" d="M580 119.5A545 545 0 0 1 670 133.7"/><path class="red-lazo" style="--i:6" pathLength="1" d="M746 158.4A545 545 0 0 1 827.1 199.8"/><path class="red-lazo" style="--i:7" pathLength="1" d="M891.8 246.8A545 545 0 0 1 956.2 311.2"/><path class="red-lazo" style="--i:8" pathLength="1" d="M1003.2 375.9A545 545 0 0 1 1044.6 457"/><path class="red-lazo" style="--i:9" pathLength="1" d="M1069.3 533A545 545 0 0 1 1083.5 623"/></g>
+<path class="red-cierre" pathLength="1" d="M1085 663Q1075 736 940 730L140 730Q5 736 -5 663"/>
+<path class="red-flujo" pathLength="100" d="M-5 663A545 545 0 0 1 1085 663Q1075 736 940 730L140 730Q5 736 -5 663Z"/>
+<path class="red-flujo red-flujo--2" pathLength="100" d="M-5 663A545 545 0 0 1 1085 663Q1075 736 940 730L140 730Q5 736 -5 663Z"/>
+<g class="red-nodos"><g class="red-nodo" style="--i:0;--c:#ff595e"><circle class="red-nodo__halo" cx="-5" cy="663" r="40"/><circle class="red-nodo__disco" cx="-5" cy="663" r="40"/><text x="-5" y="677">🍕</text></g><g class="red-nodo" style="--i:1;--c:#ff924c"><circle class="red-nodo__halo" cx="21.7" cy="494.6" r="40"/><circle class="red-nodo__disco" cx="21.7" cy="494.6" r="40"/><text x="21.7" y="508.6">🔧</text></g><g class="red-nodo" style="--i:2;--c:#ffca3a"><circle class="red-nodo__halo" cx="99.1" cy="342.7" r="40"/><circle class="red-nodo__disco" cx="99.1" cy="342.7" r="40"/><text x="99.1" y="356.7">🥖</text></g><g class="red-nodo" style="--i:3;--c:#8ac926"><circle class="red-nodo__halo" cx="219.7" cy="222.1" r="40"/><circle class="red-nodo__disco" cx="219.7" cy="222.1" r="40"/><text x="219.7" y="236.1">⚡</text></g><g class="red-nodo" style="--i:4;--c:#1982c4"><circle class="red-nodo__halo" cx="371.6" cy="144.7" r="40"/><circle class="red-nodo__disco" cx="371.6" cy="144.7" r="40"/><text x="371.6" y="158.7">🥬</text></g><g class="red-nodo" style="--i:5;--c:#4267ac"><circle class="red-nodo__halo" cx="540" cy="118" r="40"/><circle class="red-nodo__disco" cx="540" cy="118" r="40"/><text x="540" y="132">✂️</text></g><g class="red-nodo" style="--i:6;--c:#1982c4"><circle class="red-nodo__halo" cx="708.4" cy="144.7" r="40"/><circle class="red-nodo__disco" cx="708.4" cy="144.7" r="40"/><text x="708.4" y="158.7">🧱</text></g><g class="red-nodo" style="--i:7;--c:#8ac926"><circle class="red-nodo__halo" cx="860.3" cy="222.1" r="40"/><circle class="red-nodo__disco" cx="860.3" cy="222.1" r="40"/><text x="860.3" y="236.1">🐾</text></g><g class="red-nodo" style="--i:8;--c:#ffca3a"><circle class="red-nodo__halo" cx="980.9" cy="342.7" r="40"/><circle class="red-nodo__disco" cx="980.9" cy="342.7" r="40"/><text x="980.9" y="356.7">🧁</text></g><g class="red-nodo" style="--i:9;--c:#ff924c"><circle class="red-nodo__halo" cx="1058.3" cy="494.6" r="40"/><circle class="red-nodo__disco" cx="1058.3" cy="494.6" r="40"/><text x="1058.3" y="508.6">🚗</text></g><g class="red-nodo" style="--i:10;--c:#ff595e"><circle class="red-nodo__halo" cx="1085" cy="663" r="40"/><circle class="red-nodo__disco" cx="1085" cy="663" r="40"/><text x="1085" y="677">🌿</text></g></g>
+</g>
         <g class="splash-rayos">
             <path class="splash-rayo" style="--i:0" fill="#ff595e" d="M153 574 155 573 162 573 166 574 352 627 359 629 362 630 366 634 366 640 365 646 364 651 363 653 362 654 360 655 353 655 339 653 205 633 165 627 152 625 148 624 145 621 144 619 144 615 146 602 148 591 149 586 151 577 152 575Z"/>
             <path class="splash-rayo" style="--i:1" fill="#ff924c" d="M181 488 185 480 187 478 189 477 193 477 199 480 211 487 257 514 354 571 371 581 376 584 380 588 380 594 376 604 373 610 371 611 364 611 354 607 332 598 183 537 171 532 167 528 167 523 169 517 172 509 174 504 177 497Z"/>
@@ -67,8 +80,36 @@
         <path class="splash-pasto" fill="#8ac926" d="M140 657 L540 690 L940 657 L940 722 L140 722Z"/>
         <image class="splash-nombre" href="img/logo-texto.png" x="140" y="748" width="798" height="76"/>
     </svg>
-        <p class="splash-texto">Guía de servicios de Villa Parque Santa Ana</p>
+        <p class="splash-lema">Lo que se compra en el barrio,<br><em>vuelve al barrio.</em></p>
+        <p class="splash-texto">Una red de vecinos que se dan trabajo entre sí</p>
+      </div>
+      <button type="button" class="splash-saltar">Saltar intro</button>
     </div>
+    <script>
+    /* Decide la intro antes de que empiece a animarse. Completa: primera visita
+       o más de 7 días. Breve: otro día. Ninguna: mismo día, misma sesión o
+       perfil compartido (?id=). El cierre lo maneja app.js. */
+    (function () {
+        var el = document.getElementById('splash-screen'); if (!el) return;
+        var hoy = new Date().toLocaleDateString('en-CA'), visto = false, ultima = 0;
+        try {
+            visto = sessionStorage.getItem('splashVisto') === '1' || localStorage.getItem('splashDia') === hoy;
+            ultima = Number(localStorage.getItem('splashCompleta')) || 0;
+        } catch (e) {}
+        if (visto || /[?&]id=/.test(location.search)) { el.remove(); return; }
+        var reducida = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var completa = !reducida && Date.now() - ultima > 7 * 864e5;
+        var k = reducida ? 0 : completa ? 1 : 0.55;
+        el.style.setProperty('--k', k);
+        el.classList.add(reducida ? 'es-quieta' : completa ? 'es-completa' : 'es-breve');
+        el.dataset.minimo = reducida ? 1200 : Math.round(5800 * k); /* se arma la red y queda un momento para leer el lema */
+        try {
+            sessionStorage.setItem('splashVisto', '1');
+            localStorage.setItem('splashDia', hoy);
+            if (completa) localStorage.setItem('splashCompleta', String(Date.now()));
+        } catch (e) {}
+    })();
+    </script>
 
     <header class="header" id="main-header">
         <div class="header-top">

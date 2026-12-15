@@ -9,45 +9,33 @@ import { yaRecomendo, alternarRecomendacion, pintarBoton } from "./recomendar.js
 import { activarAppCheck } from "./appcheck.js";
 
 // ==========================================
-// SPLASH SCREEN — fade-out a los 2.5s
+// INTRO — el arcoíris arma la red del barrio (ver style.css).
+// Qué versión se muestra lo decide el script que está junto a la intro en
+// index.html; acá solo se cierra: cuando cargó el directorio y la red terminó
+// de armarse, al tocar "Saltar intro", o como máximo poco después.
 // ==========================================
 (function initSplash() {
     const splash = document.getElementById('splash-screen');
     if (!splash) return;
 
     const quitar = () => splash.remove();
-
-    // Se muestra en la primera visita del día (o de la sesión, si el navegador
-    // no guarda datos). Con un perfil compartido se va directo al perfil.
-    const hoy = new Date().toLocaleDateString('en-CA');
-    let yaVisto = false;
-    try { yaVisto = sessionStorage.getItem('splashVisto') === '1' || localStorage.getItem('splashDia') === hoy; } catch (e) {}
-    if (yaVisto || new URLSearchParams(window.location.search).has('id')) {
-        quitar();
-        return;
-    }
-    try { sessionStorage.setItem('splashVisto', '1'); localStorage.setItem('splashDia', hoy); } catch (e) {}
-
-    const inicio = Date.now();
-    // Mínimo: lo que tarda la animación del logo en completarse (ver style.css)
-    const animacionReducida = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const MIN_MS = animacionReducida ? 500 : 1300, MAX_MS = 2800;
+    const MIN_MS = Number(splash.dataset.minimo) || 1200;
+    const MAX_MS = MIN_MS + 1500; // si el directorio tarda, no esperar de más
     let ocultado = false;
 
     const ocultar = () => {
         if (ocultado) return;
         ocultado = true;
         splash.classList.add('fade-out');
-        // Quitar del DOM tras la transición para no bloquear nada
         splash.addEventListener('transitionend', quitar, { once: true });
         setTimeout(quitar, 1000); // por si transitionend no se dispara
     };
 
-    // Se oculta cuando el directorio terminó de cargar, respetando un mínimo visible
+    splash.querySelector('.splash-saltar')?.addEventListener('click', ocultar);
     window.addEventListener('directorio:listo', () => {
-        setTimeout(ocultar, Math.max(0, MIN_MS - (Date.now() - inicio)));
+        setTimeout(ocultar, Math.max(0, MIN_MS - performance.now()));
     }, { once: true });
-    setTimeout(ocultar, MAX_MS);
+    setTimeout(ocultar, Math.max(0, MAX_MS - performance.now()));
 })();
 
 const firebaseConfig = {
