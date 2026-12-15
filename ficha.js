@@ -298,3 +298,63 @@ export function htmlFichaExtra(p, esc) {
 
     return partes.join('\n');
 }
+
+// ---------- Zonas y modalidades (páginas "Explorar por zona") ----------
+const normal = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const textoLugar = (p) => normal(`${p.zona || ''} ${p.ubicacion || ''} ${p.direccion || ''}`);
+
+/** minimo: cuántas fichas hacen falta para que la página valga la pena. */
+export const ZONAS = [
+    { slug: 'a-domicilio', nombre: 'A domicilio', icono: '🏠', minimo: 2,
+      intro: 'Oficios y profesionales que van a tu casa en Villa Parque Santa Ana y alrededores.',
+      coincide: (p) => /domicilio/.test(textoLugar(p)) },
+    { slug: 'online', nombre: 'Atención online', icono: '💻', minimo: 2,
+      intro: 'Profesionales del barrio que también atienden por videollamada, teléfono o mensajes.',
+      coincide: (p) => /online|virtual|videollamada/.test(textoLugar(p)) },
+    { slug: 'con-local', nombre: 'Con local o consultorio', icono: '🏪', minimo: 2,
+      intro: 'Comercios, locales y consultorios a los que podés ir en el barrio.',
+      coincide: (p) => !!p.direccion || tieneUbicacion(p) || /\blocal\b|consultorio|studio|estudio|av\.? ?brochero|calle ?\d/.test(textoLugar(p)) },
+    { slug: 'alta-gracia', nombre: 'Alta Gracia', icono: '📍', minimo: 2,
+      intro: 'Vecinos de la guía que también trabajan en Alta Gracia.',
+      coincide: (p) => /alta ?gracia/.test(textoLugar(p)) },
+    { slug: 'anisacate', nombre: 'Valle de Anisacate', icono: '📍', minimo: 2,
+      intro: 'Vecinos de la guía que también trabajan en Anisacate y el valle.',
+      coincide: (p) => /anisacate/.test(textoLugar(p)) },
+    { slug: 'malagueno', nombre: 'Malagueño', icono: '📍', minimo: 2,
+      intro: 'Vecinos de la guía que también trabajan en Malagueño.',
+      coincide: (p) => /malague/.test(textoLugar(p)) },
+    { slug: 'villa-del-prado', nombre: 'Villa del Prado', icono: '📍', minimo: 2,
+      intro: 'Vecinos de la guía que también trabajan en Villa del Prado.',
+      coincide: (p) => /(villa|v\.?) ?del prado/.test(textoLugar(p)) },
+];
+export const urlZona = (slug) => `/zona/${slug}`;
+
+// ---------- Qué tan completa está una ficha (panel del dueño) ----------
+/**
+ * Devuelve { porcentaje, faltan: [{ clave, texto }] } con lo que le suma a la
+ * ficha. Las fotos cuentan solo cuando están activadas.
+ */
+export function completitudFicha(p) {
+    const items = [
+        ['descripcion', '📝 Una descripción de al menos 3 renglones', String(p.descripcion || '').length >= 120],
+        ['horarios', '🕒 Tus días y horarios', !!p.horarios],
+        ['ubicacion', '📍 Dirección o lugar en el mapa', !!p.direccion || tieneUbicacion(p) || /domicilio|online|virtual/i.test(p.ubicacion || '')],
+        ['pagos', '💰 Medios de pago', Array.isArray(p.pagos) && p.pagos.length > 0],
+        ['contacto', '📞 Otro contacto (teléfono, web, Instagram o Google Maps)', !!(p.telefono || p.web || p.googleMaps || p.instagram || p.facebook || p.email)],
+        ['beneficio', '🎁 Un beneficio para vecinos', !!beneficioDe(p)],
+        ['compras', '🔄 A quién le comprás en el barrio', compraADe(p).length > 0],
+    ];
+    if (FOTOS_ACTIVAS) items.push(['fotos', '📷 Tu logo o fotos', !!p.logo || fotosDe(p).length > 0]);
+    const hechos = items.filter(([, , ok]) => ok).length;
+    return {
+        porcentaje: Math.round((hechos / items.length) * 100),
+        faltan: items.filter(([, , ok]) => !ok).map(([clave, texto]) => ({ clave, texto })),
+    };
+}
+
+/** Meses desde la última actualización (0 si es reciente o no se sabe). */
+export function mesesSinActualizar(p, ahora = Date.now()) {
+    const u = p && p.ultimaActualizacion;
+    const t = u instanceof Date ? +u : u && typeof u.toDate === 'function' ? +u.toDate() : 0;
+    return t ? Math.floor((ahora - t) / (30 * 864e5)) : 0;
+}

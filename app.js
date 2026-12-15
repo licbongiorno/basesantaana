@@ -5,7 +5,7 @@ import { RUBROS, GRUPOS_RUBROS, iconoRubro, rubroCanonico, urlRubro, urlProfesio
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import * as fsLite from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { abrirReporte } from "./reportar.js";
-import { htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, pintarAbiertos, estadoApertura, estaOculto, logoDe, tieneUbicacion, distanciaKm } from "./ficha.js";
+import { completitudFicha, mesesSinActualizar, compraADe, htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, pintarAbiertos, estadoApertura, estaOculto, logoDe, tieneUbicacion, distanciaKm } from "./ficha.js";
 import { yaRecomendo, alternarRecomendacion, pintarBoton } from "./recomendar.js";
 import { activarAppCheck } from "./appcheck.js";
 
@@ -675,6 +675,30 @@ function cargarAgenda() {
 // Anuncios del usuario (para armar su código QR)
 const misServicios = new Map();
 
+// Qué tan completa está la ficha, quién la recomienda en la red y si hace
+// mucho que no se actualiza (en "Mis Anuncios")
+function htmlEstadoFicha(data) {
+    const { porcentaje, faltan } = completitudFicha(data);
+    const meses = mesesSinActualizar(data);
+    const leCompran = EstadoDirectorio.getServicios().filter(x => x.id !== data.id && compraADe(x).includes(data.id)).length;
+    const recomiendan = Number(data.recomendaciones) || 0;
+    const logros = [
+        recomiendan > 0 && `👍 ${recomiendan === 1 ? '1 vecino te recomienda' : `${recomiendan} vecinos te recomiendan`}`,
+        leCompran > 0 && `💚 ${leCompran === 1 ? '1 vecino dice' : `${leCompran} vecinos dicen`} que te compra`,
+    ].filter(Boolean);
+    return `
+        <div class="estado-ficha">
+            <div class="estado-ficha__barra" role="progressbar" aria-valuenow="${porcentaje}" aria-valuemin="0" aria-valuemax="100" aria-label="Ficha completa">
+                <span style="width:${porcentaje}%"></span>
+            </div>
+            <p class="estado-ficha__titulo">${porcentaje === 100 ? '🌟 ¡Tu ficha está completa!' : `Tu ficha está al <strong>${porcentaje}%</strong>`}</p>
+            ${faltan.length ? `<p class="estado-ficha__ayuda">Para que te encuentren más, sumá:</p>
+            <div class="estado-ficha__faltan">${faltan.map(f => `<button type="button" class="btn-editar-servicio estado-ficha__falta" data-id="${sanitize(data.id)}">${sanitize(f.texto)}</button>`).join('')}</div>` : ''}
+            ${logros.length ? `<p class="estado-ficha__logros">${logros.join(' · ')}</p>` : ''}
+            ${meses >= 3 ? `<p class="estado-ficha__recordatorio">⏰ Hace ${meses} meses que no actualizás tu ficha. Revisá que tus datos, horarios y precios sigan al día: <button type="button" class="btn-editar-servicio estado-ficha__link" data-id="${sanitize(data.id)}">actualizar ahora</button>.</p>` : ''}
+        </div>`;
+}
+
 // Se resuelve cuando terminan de cargar "Mis Anuncios" (la Agenda los necesita)
 let promesaMisServicios = Promise.resolve();
 
@@ -714,6 +738,7 @@ async function cargarDashboard() {
                     <h3 class="item-dashboard__titulo">${sanitize(data.nombre)}</h3>
                     <span class="item-dashboard__categoria">${sanitize(rubroCanonico(data.categoria))}</span>
                     <span class="item-dashboard__stats">👁 ${Number(data.vistas) || 0} vistas | 💬 ${Number(data.clicsWhatsapp) || 0} clics en WA</span>
+                    ${htmlEstadoFicha({ ...data, id: docSnap.id })}
                     ${Number(data.reportes) > 0 ? `<span class="item-dashboard__aviso">⚠️ ${Number(data.reportes) === 1 ? 'Un vecino avisó' : `${Number(data.reportes)} vecinos avisaron`} que algún dato podría estar mal. Revisá que tu anuncio esté al día.</span>` : ''}
                 </div>
                 <div class="item-dashboard__acciones">
