@@ -2,4 +2,3 @@ node_modules/
 # copia de ../firestore.rules que hace "npm run reglas"
 firestore.rules
 *.log
-storage.rules

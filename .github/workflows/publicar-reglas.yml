@@ -1,22 +1,20 @@
-# Publica las reglas de Firebase (firestore.rules y storage.rules) cada vez
+# Publica las reglas de Firebase (firestore.rules) cada vez
 # que cambian en main. Antes las prueba contra el emulador: si una prueba
 # falla, no se publica nada.
 #
 # Configuración (una sola vez, ver PENDIENTES.md):
-#   1. Google Cloud → IAM → Cuentas de servicio → crear una con los roles
-#      "Firebase Rules Admin" y "Cloud Storage for Firebase Admin" → Claves →
+#   1. Google Cloud → IAM → Cuentas de servicio → crear una con
+#      los roles "Firebase Rules Admin" y "Service Usage Consumer" → Claves →
 #      Agregar clave → JSON.
 #   2. GitHub → Settings → Secrets and variables → Actions → New repository
 #      secret: nombre FIREBASE_SERVICE_ACCOUNT, valor = el contenido del JSON.
-#   3. Cuando Firebase Storage esté activado (fotos): en la misma pantalla,
-#      pestaña Variables → New repository variable: STORAGE_ACTIVO = true.
 # Sin el secreto, este flujo solo avisa y no hace nada.
 name: Publicar reglas de Firebase
 
 on:
   push:
     branches: [main]
-    paths: ['firestore.rules', 'storage.rules', 'firebase.json']
+    paths: ['firestore.rules', 'firebase.json']
   workflow_dispatch:
 
 permissions:
@@ -71,9 +69,6 @@ jobs:
       - name: Publicar reglas de Firestore
         if: steps.cuenta.outputs.lista == 'si'
         run: npx --yes firebase-tools@13.35.1 deploy --only firestore:rules --project directorio-santa-ana --non-interactive
-      - name: Publicar reglas de Storage (fotos)
-        if: steps.cuenta.outputs.lista == 'si' && vars.STORAGE_ACTIVO == 'true'
-        run: npx --yes firebase-tools@13.35.1 deploy --only storage --project directorio-santa-ana --non-interactive
       - name: Borrar la clave del disco
         if: always()
         run: rm -f "$RUNNER_TEMP/cuenta.json"

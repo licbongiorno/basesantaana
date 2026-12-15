@@ -7,12 +7,11 @@
 // así el perfil se ve igual en todos lados.
 // ==========================================
 
-// Interruptor de las fotos. Queda en false hasta activar Firebase Storage y
-// publicar storage.rules (ver PENDIENTES.md). Las fotos que ya estén cargadas
+// Interruptor de las fotos. Las fotos se guardan gratis dentro de Firestore
+// (colección "fotos") y se sirven desde /foto/<nombre> (api/foto.js). Las fotos que ya estén cargadas
 // se muestran igual; esto solo oculta la parte de subirlas en el formulario.
-export const FOTOS_ACTIVAS = false;
+export const FOTOS_ACTIVAS = true;
 export const MAX_FOTOS = 4;
-const BUCKET = 'directorio-santa-ana.firebasestorage.app';
 
 // Días: número ISO (1 = lunes … 7 = domingo), nombre y abreviatura
 export const DIAS = [
@@ -145,13 +144,13 @@ export function pintarAbiertos(raiz = document) {
 }
 
 // ---------- Fotos ----------
-// En Firestore se guarda solo el nombre del archivo ("k3j9x2ab.webp"); la
-// dirección se arma acá, siempre hacia nuestro propio almacenamiento.
+// En la ficha se guarda solo el nombre del archivo ("k3j9x2ab.webp"); la foto
+// está en fotos/<nombre> y se ve en /foto/<nombre>, siempre desde nuestro sitio.
 const ARCHIVO_FOTO = /^[a-z0-9-]{8,40}\.(webp|jpg)$/;
 export const nombreFotoValido = (n) => ARCHIVO_FOTO.test(String(n || ''));
 export function urlFoto(usuarioId, archivo) {
     if (!nombreFotoValido(archivo) || !/^[A-Za-z0-9]{10,128}$/.test(String(usuarioId || ''))) return '';
-    return `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(`fichas/${usuarioId}/${archivo}`)}?alt=media`;
+    return `/foto/${archivo}`;
 }
 export const fotosDe = (p) => (Array.isArray(p.fotos) ? p.fotos : []).slice(0, MAX_FOTOS).map(f => urlFoto(p.usuarioId, f)).filter(Boolean);
 export const logoDe = (p) => urlFoto(p.usuarioId, p.logo);

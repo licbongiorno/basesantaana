@@ -67,6 +67,8 @@ self.addEventListener('fetch', (e) => {
     if (url.origin === self.location.origin) {
         // Las estadísticas de Vercel van siempre directo
         if (url.pathname.startsWith('/_vercel/')) return;
+        // Las fotos no cambian nunca (cada una tiene nombre propio)
+        if (url.pathname.startsWith('/foto/')) { e.respondWith(primeroLaCopia(pedido)); return; }
         e.respondWith(primeroLaRed(pedido));
         return;
     }

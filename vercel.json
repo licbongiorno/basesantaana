@@ -24,5 +24,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/foto/:nombre",
+      "destination": "/api/foto?n=:nombre"
+    }
   ]
 }
