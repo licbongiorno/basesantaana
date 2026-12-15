@@ -28,11 +28,60 @@ service cloud.firestore {
       }
 
       // Todo lo que el profesional puede escribir desde el formulario
-      // (horario y zona son opcionales). "destacado", "verificado", "vistas",
-      // "clicsWhatsapp", "reportes" y "recomendaciones" NO están: los manejan
-      // el administrador o los contadores públicos.
+      // (lo que no está en camposObligatorios es opcional). "destacado",
+      // "verificado", "vistas", "clicsWhatsapp", "reportes" y "recomendaciones"
+      // NO están: los manejan el administrador o los contadores públicos.
       function camposEditables() {
-        return camposObligatorios().concat(['horario', 'zona']);
+        return camposObligatorios().concat(['horario', 'zona',
+            // Ficha ampliada (ver ficha.js)
+            'horarios', 'direccion', 'lat', 'lng', 'telefono', 'web', 'email',
+            'googleMaps', 'delivery', 'pagos', 'estado', 'logo', 'fotos']);
+      }
+
+      // Opcional y, si viene, texto vacío o que cumple el patrón
+      function textoPatron(campo, max, patron) {
+        return !(campo in request.resource.data)
+            || (request.resource.data[campo] is string
+                && request.resource.data[campo].size() <= max
+                && (request.resource.data[campo] == '' || request.resource.data[campo].matches(patron)));
+      }
+
+      // Horarios por día: "1=09:00-13:00,17:00-21:00|6=10:00-14:00" (ver ficha.js)
+      function horariosValidos() {
+        return textoPatron('horarios', 250,
+            '^[1-7]=([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9](,([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]){0,2}'
+            + '([|][1-7]=([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9](,([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]){0,2}){0,6}$');
+      }
+
+      // Ubicación en el mapa: los dos números (dentro de Argentina) o ninguno
+      function ubicacionValida() {
+        let d = request.resource.data;
+        return (d.get('lat', null) == null && d.get('lng', null) == null)
+            || (d.lat is number && d.lng is number
+                && d.lat >= -56 && d.lat <= -21 && d.lng >= -74 && d.lng <= -53);
+      }
+
+      // Fotos: solo el nombre del archivo; la dirección la arma la web (ver ficha.js)
+      function fotosValidas() {
+        let d = request.resource.data;
+        return textoPatron('logo', 50, '^[a-z0-9-]{8,40}[.](webp|jpg)$')
+            && (!('fotos' in d) || (d.fotos is list && d.fotos.size() <= 4));
+      }
+
+      function fichaAmpliadaValida() {
+        let d = request.resource.data;
+        return horariosValidos()
+            && textoOpcional('direccion', 120)
+            && ubicacionValida()
+            && textoPatron('telefono', 15, '^[0-9]{6,15}$')
+            && textoPatron('web', 200, '^(https?://)?[^ ]+[.][^ ]+$')
+            && textoPatron('email', 120, '^[^@ ]+@[^@ ]+[.][^@ ]+$')
+            && textoPatron('googleMaps', 300, '^(https://)?(maps[.]app[.]goo[.]gl|goo[.]gl/maps|(www[.])?google[.]com([.]ar)?/maps|maps[.]google[.]com)[^ ]*$')
+            && (!('delivery' in d) || d.delivery is bool)
+            && (!('pagos' in d) || (d.pagos is list && d.pagos.size() <= 6
+                && d.pagos.hasOnly(['efectivo', 'transferencia', 'mercadopago', 'debito', 'credito', 'cuentadni'])))
+            && (!('estado' in d) || d.estado in ['activo', 'vacaciones', 'sinturnos', 'oculto'])
+            && fotosValidas();
       }
 
       function textoValido(campo, min, max) {
@@ -54,12 +103,13 @@ service cloud.firestore {
             && d.whatsapp is string && d.whatsapp.matches('^[0-9]{8,15}$')
             && textoValido('instagram', 0, 200)
             && textoValido('facebook', 0, 200)
-            && textoValido('descripcion', 1, 400)
+            && textoValido('descripcion', 1, 1200)
             && textoOpcional('horario', 80)
             && textoOpcional('zona', 120)
             && d.urgencias is bool
             && d.presupuesto is bool
-            && d.ultimaActualizacion == request.time;
+            && d.ultimaActualizacion == request.time
+            && fichaAmpliadaValida();
       }
 
       function esDueno() {

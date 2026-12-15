@@ -8,12 +8,12 @@
 //   app.js aparte.
 // Al publicar cambios grandes de este archivo, subir VERSION.
 // ==========================================
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `santa-ana-guia-${VERSION}`;
 
 const ESENCIALES = [
     '/',
-    '/app.js', '/rubros.js', '/reportar.js', '/recomendar.js', '/appcheck.js', '/pagina.js',
+    '/app.js', '/rubros.js', '/ficha.js', '/reportar.js', '/recomendar.js', '/appcheck.js', '/pagina.js',
     '/style.css', '/manifest.webmanifest',
     '/img/logo-texto.png', '/img/icon-192.png', '/favicon.ico',
 ];

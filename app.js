@@ -5,6 +5,7 @@ import { RUBROS, GRUPOS_RUBROS, iconoRubro, rubroCanonico, urlRubro, urlProfesio
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import * as fsLite from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { abrirReporte } from "./reportar.js";
+import { htmlFichaExtra, textoConFormato, pintarAbiertos, estadoApertura, estaOculto, logoDe, tieneUbicacion, distanciaKm } from "./ficha.js";
 import { yaRecomendo, alternarRecomendacion, pintarBoton } from "./recomendar.js";
 import { activarAppCheck } from "./appcheck.js";
 
@@ -119,9 +120,14 @@ window.addEventListener('appinstalled', () => { if (btnInstalar) btnInstalar.hid
 // ==========================================
 let serviciosCargados = false; 
 
+// Los favoritos ("guardados") viven en este dispositivo y no necesitan cuenta.
+// Si la persona inicia sesión, además se copian a su cuenta (y se juntan).
+const CLAVE_FAVORITOS = 'favoritosLocal';
 const EstadoDirectorio = (() => {
     const servicios = new Map();
     let favoritos = new Set();
+    try { favoritos = new Set(JSON.parse(localStorage.getItem(CLAVE_FAVORITOS) || '[]')); } catch (e) {}
+    const guardar = () => { try { localStorage.setItem(CLAVE_FAVORITOS, JSON.stringify([...favoritos].slice(0, 500))); } catch (e) {} };
 
     return {
         setServicios: (dataArray) => {
@@ -129,8 +135,10 @@ const EstadoDirectorio = (() => {
             dataArray.forEach(item => servicios.set(item.id, item));
         },
         getServicio: (id) => servicios.get(id),
+        getServicios: () => Array.from(servicios.values()),
         setFavoritos: (favArray) => {
             favoritos = new Set(favArray || []);
+            guardar();
         },
         getFavoritos: () => Array.from(favoritos),
         toggleFavorito: (id) => {
@@ -139,10 +147,21 @@ const EstadoDirectorio = (() => {
             } else {
                 favoritos.add(id);
             }
+            guardar();
             return Array.from(favoritos);
         }
     };
 })();
+
+// Repinta los corazones de las tarjetas (por ejemplo, después de iniciar sesión)
+function pintarCorazones() {
+    const favs = new Set(EstadoDirectorio.getFavoritos());
+    document.querySelectorAll('.tarjeta-servicio[data-id] .btn-fav-card').forEach(b => {
+        const es = favs.has(b.dataset.id);
+        b.classList.toggle('active', es);
+        b.innerHTML = es ? SVG_HEART_FILLED : SVG_HEART_EMPTY;
+    });
+}
 
 // ==========================================
 // UTILIDADES, TOAST Y CUSTOM CONFIRM
@@ -493,6 +512,48 @@ if(btnVolverDirectorio) {
 // AUTENTICACIÓN Y GESTIÓN
 // ==========================================
 let documentoIdActual = null; 
+
+// Datos nuevos que no se pudieron guardar porque las reglas de Firestore
+// todavía no los aceptaban: quedan en el celular y se suben solos después.
+const CLAVE_PENDIENTE = 'fichaPendiente:';
+function guardarFichaPendiente(id, extra) {
+    if (!id) return;
+    try { localStorage.setItem(CLAVE_PENDIENTE + id, JSON.stringify(extra)); } catch (e) {}
+}
+function quitarFichaPendiente(id) {
+    try { if (id) localStorage.removeItem(CLAVE_PENDIENTE + id); } catch (e) {}
+}
+function leerFichaPendiente(id) {
+    try { return JSON.parse(localStorage.getItem(CLAVE_PENDIENTE + id) || 'null'); } catch (e) { return null; }
+}
+async function subirFichasPendientes() {
+    let claves = [];
+    try { claves = Object.keys(localStorage).filter(k => k.startsWith(CLAVE_PENDIENTE)); } catch (e) { return; }
+    for (const clave of claves) {
+        const id = clave.slice(CLAVE_PENDIENTE.length);
+        const extra = leerFichaPendiente(id);
+        if (!extra) { quitarFichaPendiente(id); continue; }
+        try {
+            await updateDoc(doc(db, "servicios", id), { ...extra, ultimaActualizacion: serverTimestamp() });
+            quitarFichaPendiente(id);
+            serviciosCargados = false;
+            mostrarToast("✅ Se subieron los horarios, el mapa y los pagos de tu ficha.");
+        } catch (e) {
+            if (e && e.code === 'not-found') quitarFichaPendiente(id); // la ficha ya no existe
+        }
+    }
+}
+
+// Partes nuevas del formulario (horarios, mapa, pagos, fotos…): se bajan
+// recién cuando alguien abre el formulario, así la portada sigue liviana.
+let formFichaPromesa = null;
+function cargarFormFicha() {
+    formFichaPromesa ??= import('./formulario-ficha.js').then(m => {
+        m.iniciarFormularioFicha({ app, aviso: mostrarToast, uid: () => usuarioActual && usuarioActual.uid });
+        return m;
+    });
+    return formFichaPromesa;
+}
 let usuarioActual = null;
 
 const btnLogout = document.getElementById('btn-logout');
@@ -510,20 +571,21 @@ async function alCambiarSesion(user) {
         try {
             const userDocRef = doc(db, "usuarios", user.uid);
             const userDoc = await getDoc(userDocRef);
-            if (userDoc.exists() && userDoc.data().favoritos) {
-                EstadoDirectorio.setFavoritos(userDoc.data().favoritos);
-            } else {
-                EstadoDirectorio.setFavoritos([]);
-            }
-        } catch (error) {
-            EstadoDirectorio.setFavoritos([]);
-        }
+            const enCuenta = (userDoc.exists() && userDoc.data().favoritos) || [];
+            const locales = EstadoDirectorio.getFavoritos();
+            const juntos = [...new Set([...enCuenta, ...locales])].slice(0, 500);
+            EstadoDirectorio.setFavoritos(juntos);
+            // Los que se guardaron sin cuenta pasan a la cuenta
+            if (juntos.length !== enCuenta.length) setDoc(userDocRef, { favoritos: juntos }, { merge: true }).catch(() => {});
+            pintarCorazones();
+        } catch (error) { /* quedan los guardados en el dispositivo */ }
 
         // ¿Es administrador? (tiene un documento en la colección "admins")
         getDoc(doc(db, "admins", user.uid))
             .then((d) => { if (enlaceAdmin) enlaceAdmin.hidden = !d.exists(); })
             .catch(() => {});
         actualizarBotonRecomendar();
+        subirFichasPendientes();
 
         if(seccionLogin) seccionLogin.classList.add('hidden');
         if(btnLogout) btnLogout.classList.remove('hidden');
@@ -531,7 +593,6 @@ async function alCambiarSesion(user) {
         
     } else {
         usuarioActual = null;
-        EstadoDirectorio.setFavoritos([]);
         if (enlaceAdmin) enlaceAdmin.hidden = true;
         actualizarBotonRecomendar();
         if(seccionLogin) seccionLogin.classList.remove('hidden');
@@ -684,7 +745,7 @@ window.editarServicio = async function(id) {
         
         if (docSnap.exists()) {
             const data = docSnap.data();
-            document.getElementById('titulo-formulario').innerText = "Editar Servicio";
+            document.getElementById('titulo-formulario').innerText = "Editar ficha";
             document.getElementById('nombre').value = data.nombre || '';
             document.getElementById('categoria').value = data.categoria ? rubroCanonico(data.categoria) : '';
             document.getElementById('ubicacion').value = data.ubicacion || 'A domicilio';
@@ -697,6 +758,8 @@ window.editarServicio = async function(id) {
             document.getElementById('descripcion').value = data.descripcion || '';
             document.getElementById('urgencias').checked = data.urgencias || false;
             document.getElementById('presupuesto').checked = data.presupuesto || false;
+            // Si quedaron datos sin subir en este celular, se muestran para no perderlos
+            (await cargarFormFicha()).cargarEnFormulario({ ...data, ...(leerFichaPendiente(id) || {}) });
         } else {
             mostrarToast("⚠️ El servicio no existe o fue borrado.");
             mostrarDashboard();
@@ -728,7 +791,8 @@ if(btnCrearNuevo) {
         actualizarAyudaWhatsapp();
         if(seccionDashboard) seccionDashboard.classList.add('hidden');
         if(seccionFormulario) seccionFormulario.classList.remove('hidden');
-        document.getElementById('titulo-formulario').innerText = "Nuevo Servicio";
+        document.getElementById('titulo-formulario').innerText = "Nueva ficha";
+        cargarFormFicha().then(m => m.cargarEnFormulario({})).catch(() => {});
     });
 }
 
@@ -777,19 +841,49 @@ if(formServicio) {
             ultimaActualizacion: serverTimestamp()
         };
 
+        const guardar = (d) => documentoIdActual
+            ? updateDoc(doc(db, "servicios", documentoIdActual), d)
+            : addDoc(collection(db, "servicios"), d);
+
         try {
-            if (documentoIdActual) { 
-                await updateDoc(doc(db, "servicios", documentoIdActual), datos); 
-            } else { 
-                await addDoc(collection(db, "servicios"), datos); 
+            // Partes nuevas de la ficha (y las fotos, si están activadas)
+            let extra = {};
+            try {
+                const m = await cargarFormFicha();
+                extra = await m.leerDelFormulario(usuarioActual.uid);
+                const problema = m.problemaEnFicha(extra);
+                if (problema) {
+                    mostrarToast(`⚠️ ${problema.texto}`);
+                    document.getElementById(problema.campo)?.focus();
+                    return;
+                }
+            } catch (e) {
+                mostrarToast("⚠️ No se pudieron subir las fotos. Revisá tu conexión e intentá de nuevo.");
+                return;
+            }
+
+            try {
+                const ref = await guardar({ ...datos, ...extra });
+                quitarFichaPendiente(documentoIdActual || (ref && ref.id));
+                mostrarToast("✅ Ficha guardada con éxito");
+            } catch (error) {
+                // Si las reglas nuevas todavía no están publicadas, Firestore
+                // rechaza los campos nuevos: se guarda lo de siempre y se avisa.
+                if (error && error.code !== 'permission-denied') throw error;
+                const { CAMPOS_BASE } = await cargarFormFicha();
+                const base = Object.fromEntries(Object.entries(datos).filter(([k]) => CAMPOS_BASE.includes(k)));
+                base.descripcion = base.descripcion.slice(0, 400);
+                const ref = await guardar(base);
+                const id = documentoIdActual || (ref && ref.id);
+                guardarFichaPendiente(id, { ...extra, descripcion: datos.descripcion });
+                mostrarToast("✅ Guardado. Horarios, mapa y pagos quedaron en este celular y se suben solos apenas se activen.");
             }
             serviciosCargados = false; 
             mostrarDashboard();
-            mostrarToast("✅ Servicio guardado con éxito");
         } catch (error) { 
             mostrarToast("⚠️ Error al guardar. Intente nuevamente."); 
         } finally { 
-            btnSubmit.innerHTML = "Guardar Servicio"; 
+            btnSubmit.innerHTML = "Guardar ficha"; 
             btnSubmit.disabled = false; 
         }
     });
@@ -799,19 +893,16 @@ if(formServicio) {
 // COMPARTIR Y FAVORITOS
 // ==========================================
 window.toggleFavorito = async function(id) {
-    if (!usuarioActual) {
-        mostrarToast("⚠️ Iniciá sesión para guardar favoritos");
-        return;
-    }
-
     try {
         const nuevosFavoritos = EstadoDirectorio.toggleFavorito(id);
         const estaEnFavs = nuevosFavoritos.includes(id);
-        const userDocRef = doc(db, "usuarios", usuarioActual.uid);
-        
-        await setDoc(userDocRef, { favoritos: nuevosFavoritos }, { merge: true });
+        // Con sesión iniciada, también se guarda en la cuenta (sin frenar nada)
+        if (usuarioActual) {
+            setDoc(doc(db, "usuarios", usuarioActual.uid), { favoritos: nuevosFavoritos }, { merge: true }).catch(() => {});
+        }
 
-        mostrarToast(estaEnFavs ? "❤️ Agregado a favoritos" : "❌ Quitado de favoritos");
+        mostrarToast(estaEnFavs ? "❤️ Guardado. Lo encontrás en ❤️ Guardados" : "❌ Quitado de guardados");
+        if (filtroActivo === 'favoritos') aplicarFiltros();
 
         const cardFavBtn = document.querySelector(`.tarjeta-servicio[data-id="${id}"] .btn-fav-card`);
         if (cardFavBtn) {
@@ -952,6 +1043,26 @@ function textoActualizado(data) {
     return `Datos actualizados en ${fecha.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}`;
 }
 
+// ---- Mensaje de WhatsApp (se puede personalizar; queda solo en este celular) ----
+const CLAVE_MENSAJE = 'mensajeWhatsapp';
+function preferenciasMensaje() {
+    try { return JSON.parse(localStorage.getItem(CLAVE_MENSAJE) || '{}'); } catch (e) { return {}; }
+}
+function mensajeWhatsapp(data) {
+    const { nombre = '', texto = '' } = preferenciasMensaje();
+    const saludo = `Hola ${data.nombre}${nombre ? `, soy ${nombre}` : ''}.`;
+    const cuerpo = texto || `Te encontré en Santa Ana Guía (${data.categoria}) y quería hacerte una consulta...`;
+    return `${saludo} ${cuerpo}`;
+}
+async function personalizarMensaje() {
+    const { abrirPreferenciasMensaje } = await import('./mensaje.js');
+    abrirPreferenciasMensaje({ clave: CLAVE_MENSAJE, aviso: mostrarToast, alGuardar: () => {
+        const abierto = modalBody && modalBody.querySelector('.btn-wa-flotante-modal');
+        const data = abierto && EstadoDirectorio.getServicio(abierto.dataset.id);
+        if (data) abierto.href = `https://wa.me/${formatearWhatsapp(data.whatsapp)}?text=${encodeURIComponent(mensajeWhatsapp(data))}`;
+    } });
+}
+
 window.abrirModal = function(id) {
     const data = EstadoDirectorio.getServicio(id);
     if (!data) return;
@@ -972,7 +1083,7 @@ window.abrirModal = function(id) {
     
     const esDestacado = data.destacado === true; 
     
-    const mensajeWA = encodeURIComponent(`Hola ${data.nombre}, vi tu anuncio de ${data.categoria} en el Directorio de Santa Ana. Quería hacerte una consulta...`);
+    const mensajeWA = encodeURIComponent(mensajeWhatsapp(data));
 
     let badgesHTML = "";
     if (data.verificado === true) badgesHTML += `<span class="badge badge-verificado">✔ VERIFICADO</span>`;
@@ -998,17 +1109,23 @@ window.abrirModal = function(id) {
 
     if (modalBody) {
         modalBody.innerHTML = `
-            <div class="modal-encabezado">
-                <div class="categoria-tag categoria-tag--modal">${sanitize(data.categoria)}</div>
-                <h2 class="modal-nombre">${sanitize(data.nombre)}</h2>
+            <div class="modal-encabezado${logoDe(data) ? ' modal-encabezado--logo' : ''}">
+                ${logoDe(data) ? `<img class="ficha-logo" src="${sanitize(logoDe(data))}" alt="" width="72" height="72">` : ''}
+                <div>
+                    <div class="categoria-tag categoria-tag--modal">${sanitize(data.categoria)}</div>
+                    <h2 class="modal-nombre">${sanitize(data.nombre)}</h2>
+                    ${data.horarios ? `<p class="ficha-abierto" data-horarios="${sanitize(data.horarios)}" hidden></p>` : ''}
+                </div>
             </div>
 
             ${badgesHTML !== "" ? `<div class="badges-container">${badgesHTML}</div>` : ""}
 
             <div class="modal-sobre">
-                <h4 class="modal-sobre__titulo">Sobre el servicio</h4>
-                <p class="modal-sobre__texto">${sanitize(data.descripcion)}</p>
+                <h4 class="modal-sobre__titulo">Qué ofrece</h4>
+                <div class="modal-sobre__texto">${textoConFormato(data.descripcion, sanitize)}</div>
             </div>
+
+            ${htmlFichaExtra(data, sanitize)}
 
             <div class="info-extra info-extra--modal">
                 <p class="modal-dato"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
@@ -1028,9 +1145,13 @@ window.abrirModal = function(id) {
                 <button class="btn-modal-action btn-share" data-id="${id}">
                     📤 Compartir
                 </button>
+                <button class="btn-modal-action btn-qr-publico" data-id="${id}">
+                    📱 QR
+                </button>
             </div>
             
             <button type="button" class="btn-reportar" data-id="${id}">⚠️ Avisar un dato incorrecto</button>
+            <button type="button" class="btn-personalizar-mensaje">✏️ Personalizar mi mensaje de WhatsApp</button>
 
             <div class="modal-espaciador"></div>
 
@@ -1040,6 +1161,7 @@ window.abrirModal = function(id) {
         `;
     }
 
+    if (modalBody) pintarAbiertos(modalBody);
     actualizarBotonRecomendar();
     // Se adelanta la carga del inicio de sesión: si la persona toca "Lo recomiendo",
     // la ventana de Google tiene que abrirse en ese mismo toque.
@@ -1108,6 +1230,9 @@ document.addEventListener('keydown', (e) => {
 // DELEGACIÓN DE EVENTOS CENTRALIZADA
 // ==========================================
 const listaServicios = document.getElementById('lista-servicios');
+const selectOrden = document.getElementById('orden');
+let ubicacionMia = null;
+let mapaAbierto = false;
 if (listaServicios) {
     listaServicios.addEventListener('click', (evento) => {
         const btnFav = evento.target.closest('.btn-fav-card');
@@ -1143,7 +1268,8 @@ if (listaServicios) {
                 }).catch(() => {});
             }
 
-            window.open(`https://wa.me/${btnWa.dataset.wa}?text=${btnWa.dataset.msg}`, '_blank');
+            const datosWa = EstadoDirectorio.getServicio(btnWa.dataset.id);
+            window.open(`https://wa.me/${btnWa.dataset.wa}?text=${encodeURIComponent(datosWa ? mensajeWhatsapp(datosWa) : '')}`, '_blank');
             return;
         }
 
@@ -1187,6 +1313,15 @@ if (modalBody) {
         if (btnShareModal) {
             const data = EstadoDirectorio.getServicio(btnShareModal.dataset.id);
             if (data) compartirAnuncio(data.id, data.nombre, data.categoria);
+        }
+        if (e.target.closest('.btn-personalizar-mensaje')) personalizarMensaje();
+        const btnQrPublico = e.target.closest('.btn-qr-publico');
+        if (btnQrPublico) {
+            const data = EstadoDirectorio.getServicio(btnQrPublico.dataset.id);
+            if (data) import('./qr.js').then(({ abrirTarjetaQR }) => abrirTarjetaQR({
+                url: SITIO_ORIGEN + urlProfesional(data.id, data.nombre),
+                nombre: data.nombre, rubro: rubroCanonico(data.categoria), aviso: mostrarToast, publico: true,
+            }));
         }
         if (btnWaModal) {
             const docId = btnWaModal.dataset.id;
@@ -1281,7 +1416,8 @@ async function cargarServicios() {
     `;
 
     try {
-        const servicios = await leerServicios();
+        // Las fichas que su dueño ocultó no aparecen (siguen en su panel)
+        const servicios = (await leerServicios()).filter(p => !estaOculto(p));
         listaServicios.innerHTML = ""; 
         
         if (contadorTexto) {
@@ -1329,7 +1465,7 @@ async function cargarServicios() {
             const nombreNorm = quitarAcentos((data.nombre || "").toLowerCase());
             const categoriaNorm = quitarAcentos(`${data.categoria} ${data.categoriaOriginal}`.toLowerCase());
             const descripcionNorm = quitarAcentos((data.descripcion || "").toLowerCase());
-            const zonaNorm = quitarAcentos(`${data.zona || ''} ${data.ubicacion || ''}`.toLowerCase());
+            const zonaNorm = quitarAcentos(`${data.zona || ''} ${data.ubicacion || ''} ${data.direccion || ''}`.toLowerCase());
             data.texto_normalizado = `${nombreNorm} ${categoriaNorm} ${descripcionNorm} ${zonaNorm}`;
             
             datosParaEstado.push(data);
@@ -1339,7 +1475,6 @@ async function cargarServicios() {
             const esFav = favsGuardados.includes(data.id);
 
             const waNumeroCard = formatearWhatsapp(data.whatsapp);
-            const mensajeWACard = encodeURIComponent(`Hola ${data.nombre}, vi tu anuncio en el Directorio de Santa Ana...`);
 
             const article = document.createElement('article');
             article.className = `tarjeta-servicio fade-in-up ${esDestacado ? 'tarjeta-destacada' : ''}`;
@@ -1355,17 +1490,22 @@ async function cargarServicios() {
                     <button class="btn-icon-card btn-share-card" title="Compartir" data-id="${data.id}">
                         ${SVG_SHARE}
                     </button>
-                    <button class="btn-icon-card btn-wa-card" data-wa="${waNumeroCard}" data-msg="${mensajeWACard}" title="WhatsApp Directo" data-id="${data.id}">
+                    <button class="btn-icon-card btn-wa-card" data-wa="${waNumeroCard}" title="WhatsApp Directo" data-id="${data.id}">
                         ${SVG_WA}
                     </button>
                 </div>
 
-                <div class="categoria-tag">${sanitize(data.categoria)}</div>
+                <div class="tarjeta-cabecera">
+                    ${logoDe(data) ? `<img class="tarjeta-logo" src="${sanitize(logoDe(data))}" alt="" width="48" height="48" loading="lazy" decoding="async">` : ''}
+                    <div class="categoria-tag">${sanitize(data.categoria)}</div>
+                </div>
                 <h2 class="titulo-con-margen">${sanitize(data.nombre)}${data.verificado === true ? '<span class="sello-verificado" role="img" aria-label="Perfil verificado" title="Perfil verificado">✔</span>' : ''}</h2>
-                <p class="descripcion">${sanitize(data.descripcion)}</p>
+                ${data.horarios ? `<p class="ficha-abierto ficha-abierto--tarjeta" data-horarios="${sanitize(data.horarios)}" hidden></p>` : ''}
+                <p class="descripcion">${sanitize(String(data.descripcion || '').replace(/\*\*/g, ''))}</p>
                 <div class="info-extra">
-                    <span>📍 ${sanitize(data.ubicacion || 'Consultar')}</span>
+                    <span>📍 ${sanitize(data.direccion || data.ubicacion || 'Consultar')}</span>
                     ${data.horario ? `<span>🕒 ${sanitize(data.horario)}</span>` : ''}
+                    ${data.delivery === true ? '<span>🛵 Delivery</span>' : ''}
                     ${selloRecomendaciones(data.recomendaciones)}
                 </div>
 
@@ -1409,6 +1549,10 @@ async function cargarServicios() {
 
         listaServicios.innerHTML = ''; // limpia skeletons iniciales
         listaServicios.appendChild(fragmentoPrincipal);
+        // Orden original (destacados primero), para volver a él desde "Ordenar"
+        listaServicios.querySelectorAll('.tarjeta-servicio[data-id]').forEach((t, i) => { t.dataset.orden = i; });
+        pintarAbiertos(listaServicios);
+        if (selectOrden && selectOrden.value) ordenarTarjetas();
         
         serviciosCargados = true; 
 
@@ -1450,6 +1594,7 @@ function aplicarFiltros() {
     
     const tarjetas = document.querySelectorAll('.tarjeta-servicio:not(.tarjeta-cta-unirse)');
     let tarjetasVisibles = 0;
+    const favoritosFiltro = new Set(EstadoDirectorio.getFavoritos());
 
     tarjetas.forEach(tarjeta => {
         const servicio = EstadoDirectorio.getServicio(tarjeta.dataset.id);
@@ -1465,6 +1610,9 @@ function aplicarFiltros() {
         if (filtroActivo === 'urgencias') coincideFiltroRapido = servicio.urgencias === true;
         if (filtroActivo === 'online')    coincideFiltroRapido = (servicio.ubicacion || "").toLowerCase().includes('online');
         if (filtroActivo === 'domicilio') coincideFiltroRapido = (servicio.ubicacion || "").toLowerCase().includes('domicilio');
+        if (filtroActivo === 'abierto')   coincideFiltroRapido = estadoApertura(servicio.horarios)?.abierto === true;
+        if (filtroActivo === 'delivery')  coincideFiltroRapido = servicio.delivery === true;
+        if (filtroActivo === 'favoritos') coincideFiltroRapido = favoritosFiltro.has(servicio.id);
         
         if ((coincideTexto || terminosBusqueda.length === 0) && coincideFiltroRapido && coincideRubro) {
             tarjeta.classList.remove('hidden');
@@ -1480,7 +1628,11 @@ function aplicarFiltros() {
             msjSinResultados.classList.remove('hidden');
             // Con un rubro elegido y sin texto, el mensaje nombra el rubro
             const titulo = msjSinResultados.querySelector('.sin-resultados__titulo strong');
-            if (titulo) titulo.textContent = rubroActivo && !textoBusqueda
+            if (titulo) titulo.textContent = filtroActivo === 'favoritos' && !textoBusqueda && !rubroActivo
+                ? 'Todavía no guardaste a nadie. Tocá el ❤️ de una ficha para tenerla a mano.'
+                : filtroActivo === 'abierto' && !textoBusqueda
+                ? 'No hay nadie abierto ahora con ese filtro (o todavía no cargaron sus horarios).'
+                : rubroActivo && !textoBusqueda
                 ? `¡Todavía no hay nadie de ${rubroActivo.toLowerCase()} en la guía!`
                 : '¡Ups! No hay nadie registrado con esa búsqueda todavía.';
             // Invitación con lo que se buscó (o el rubro elegido)
@@ -1499,6 +1651,7 @@ function aplicarFiltros() {
         categoria: null // parámetro viejo, reemplazado por "q"
     }));
     if (!new URLSearchParams(window.location.search).has('id')) aplicarSEO(seoListado());
+    if (mapaAbierto) actualizarMapaDirectorio();
 
     clearTimeout(timeoutRegistroBusqueda);
     if (tarjetasVisibles === 0 && tarjetas.length > 0 && textoBusqueda.length >= 3) {
@@ -1624,6 +1777,89 @@ if (searchContainer && header) {
             searchContainer.classList.remove('sticky-search');
             document.body.classList.remove('has-sticky-search');
         }
+    });
+}
+
+// ==========================================
+// ORDENAR LA LISTA Y VISTA DE MAPA
+// ==========================================
+
+function ordenarTarjetas() {
+    if (!listaServicios) return;
+    const criterio = selectOrden ? selectOrden.value : '';
+    const dato = (t) => EstadoDirectorio.getServicio(t.dataset.id) || {};
+    const original = (a, b) => (+a.dataset.orden || 0) - (+b.dataset.orden || 0);
+    const abierto = (t) => estadoApertura(dato(t).horarios)?.abierto === true;
+    const fecha = (t) => { const u = dato(t).ultimaActualizacion; return u && typeof u.toDate === 'function' ? +u.toDate() || 0 : 0; };
+    const distancia = (t) => ubicacionMia && tieneUbicacion(dato(t)) ? distanciaKm(ubicacionMia, dato(t)) : Infinity;
+    const criterios = {
+        az: (a, b) => String(dato(a).nombre || '').localeCompare(String(dato(b).nombre || ''), 'es'),
+        abiertos: (a, b) => abierto(b) - abierto(a) || original(a, b),
+        cerca: (a, b) => distancia(a) - distancia(b) || original(a, b),
+        recientes: (a, b) => fecha(b) - fecha(a),
+    };
+    [...listaServicios.querySelectorAll('.tarjeta-servicio[data-id]')]
+        .sort(criterios[criterio] || original)
+        .forEach(t => listaServicios.appendChild(t));
+}
+
+if (selectOrden) {
+    selectOrden.addEventListener('change', () => {
+        if (selectOrden.value === 'cerca' && !ubicacionMia) {
+            if (!navigator.geolocation) { mostrarToast('Tu navegador no permite usar la ubicación.'); selectOrden.value = ''; return; }
+            mostrarToast('📡 Buscando tu ubicación…');
+            navigator.geolocation.getCurrentPosition((pos) => {
+                ubicacionMia = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                ordenarTarjetas();
+                mostrarToast('Primero los más cercanos (de los que marcaron su ubicación).');
+            }, () => {
+                mostrarToast('⚠️ No pudimos usar tu ubicación.');
+                selectOrden.value = '';
+                ordenarTarjetas();
+            }, { timeout: 15000, maximumAge: 600000 });
+            return;
+        }
+        ordenarTarjetas();
+    });
+}
+
+let mapaDirectorioPromesa = null;
+const btnVerMapa = document.getElementById('btn-ver-mapa');
+const contMapa = document.getElementById('mapa-directorio');
+
+// Fichas visibles (con los filtros de ahora) que marcaron su ubicación
+function fichasParaMapa() {
+    return [...document.querySelectorAll('.tarjeta-servicio[data-id]:not(.hidden)')]
+        .map(t => EstadoDirectorio.getServicio(t.dataset.id))
+        .filter(p => p && tieneUbicacion(p))
+        .map(p => ({ id: p.id, nombre: p.nombre, categoria: p.categoria, lat: p.lat, lng: p.lng, icono: iconoRubro(p.categoria) }));
+}
+
+async function actualizarMapaDirectorio() {
+    const fichas = fichasParaMapa();
+    const aviso = document.getElementById('mapa-directorio-aviso');
+    if (aviso) {
+        aviso.hidden = false;
+        aviso.textContent = fichas.length
+            ? `${fichas.length === 1 ? '1 lugar' : `${fichas.length} lugares`} en el mapa. Solo aparecen quienes marcaron su ubicación; los que atienden a domicilio u online no figuran.`
+            : 'Todavía nadie de esta búsqueda marcó su ubicación en el mapa. ¡Si tenés un local, cargala desde 👤 Mi perfil!';
+    }
+    if (!mapaDirectorioPromesa) {
+        mapaDirectorioPromesa = import('./mapa.js').then(m => m.mapaDirectorio(document.getElementById('mapa-directorio-lienzo'), fichas, (id) => abrirModal(id)));
+        return mapaDirectorioPromesa.catch(() => { mapaDirectorioPromesa = null; mostrarToast('⚠️ No se pudo cargar el mapa.'); });
+    }
+    const mapa = await mapaDirectorioPromesa;
+    mapa.actualizar(fichas);
+    mapa.refrescar();
+}
+
+if (btnVerMapa && contMapa) {
+    btnVerMapa.addEventListener('click', () => {
+        mapaAbierto = !mapaAbierto;
+        contMapa.hidden = !mapaAbierto;
+        btnVerMapa.setAttribute('aria-pressed', String(mapaAbierto));
+        btnVerMapa.textContent = mapaAbierto ? '📋 Ocultar mapa' : '🗺️ Ver mapa';
+        if (mapaAbierto) actualizarMapaDirectorio();
     });
 }
 

@@ -2,3 +2,6 @@
 firestore.rules
 tests/
 scripts/respaldo.mjs
+firebase.json
+storage.rules
+PENDIENTES.md

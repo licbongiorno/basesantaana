@@ -57,6 +57,18 @@ if (idPerfil) {
     if (document.readyState === 'complete') contarVista(); else window.addEventListener('load', contarVista, { once: true });
 }
 
+// "Abierto ahora" / "Cerrado" (la página se genera una vez; esto se calcula al abrirla)
+import('/ficha.js').then(({ pintarAbiertos }) => pintarAbiertos()).catch(() => {});
+
+// Código QR de la ficha (tarjeta o cartel para la vidriera)
+document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-qr-nombre]');
+    if (!btn) return;
+    const { abrirTarjetaQR } = await import('/qr.js');
+    const canonico = document.querySelector('link[rel="canonical"]');
+    abrirTarjetaQR({ url: canonico ? canonico.href : location.href, nombre: btn.dataset.qrNombre, rubro: btn.dataset.qrRubro, aviso: avisar, publico: true });
+});
+
 // Avisar un dato incorrecto (la ventanita se baja recién al tocar el botón)
 document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-reportar-id]');

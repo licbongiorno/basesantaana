@@ -1,0 +1,282 @@
+// ==========================================
+// FORMULARIO: partes nuevas de la ficha (horarios por día, dirección y mapa,
+// envíos y pagos, más contactos, estado y fotos). app.js maneja el resto del
+// formulario y llama a estas funciones al abrir, completar y guardar.
+// ==========================================
+
+import { DIAS, PAGOS, ESTADOS, FOTOS_ACTIVAS, MAX_FOTOS, leerHorarios, escribirHorarios, urlFoto, nombreFotoValido, tieneUbicacion } from './ficha.js';
+import { selectorUbicacion, buscarDireccion } from './mapa.js';
+
+const $ = (id) => document.getElementById(id);
+
+// Campos que acepta cualquier versión de las reglas de Firestore. Si las
+// reglas nuevas todavía no están publicadas, se guarda solo esto (ver app.js).
+export const CAMPOS_BASE = ['nombre', 'categoria', 'ubicacion', 'horario', 'zona', 'whatsapp', 'instagram', 'facebook',
+    'descripcion', 'urgencias', 'presupuesto', 'usuarioId', 'ultimaActualizacion'];
+
+let contexto = null;           // { app, aviso, uid() }
+let horarios = {};             // { '1': ['09:00-13:00'], … }
+let ubicacion = null;          // { lat, lng } o null
+let selector = null;           // mapa del formulario (se crea la primera vez que se ve)
+let logo = null;               // { nombre } ya subido, o { blob, url } nuevo, o null
+let fotos = [];                // igual que logo, hasta MAX_FOTOS
+let aBorrar = [];              // nombres de archivos que se quitaron (se borran al guardar)
+
+// ---------- Horarios ----------
+function pintarHorarios() {
+    const cont = $('editor-horarios');
+    if (!cont) return;
+    cont.innerHTML = DIAS.map(([d, nombre]) => {
+        const franjas = horarios[d] || [];
+        const abierto = franjas.length > 0;
+        return `<div class="editor-horarios__dia${abierto ? ' abierto' : ''}" data-dia="${d}">
+            <label class="editor-horarios__nombre"><input type="checkbox" data-accion="dia" ${abierto ? 'checked' : ''}> ${nombre}</label>
+            <div class="editor-horarios__franjas">
+                ${abierto ? franjas.map((f, i) => {
+                    const [a, b] = f.split('-');
+                    return `<span class="editor-horarios__franja">
+                        <input type="time" value="${a}" data-i="${i}" data-lado="0" aria-label="${nombre}: abre"> a
+                        <input type="time" value="${b}" data-i="${i}" data-lado="1" aria-label="${nombre}: cierra">
+                        ${franjas.length > 1 ? `<button type="button" data-accion="quitar" data-i="${i}" aria-label="Quitar franja">✕</button>` : ''}
+                    </span>`;
+                }).join('') + (franjas.length < 3 ? '<button type="button" class="editor-horarios__mas" data-accion="mas">+ franja</button>' : '') : '<span class="editor-horarios__cerrado">Cerrado</span>'}
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function iniciarHorarios() {
+    const cont = $('editor-horarios');
+    if (!cont) return;
+    cont.addEventListener('change', (e) => {
+        const fila = e.target.closest('[data-dia]');
+        if (!fila) return;
+        const d = fila.dataset.dia;
+        if (e.target.dataset.accion === 'dia') {
+            horarios[d] = e.target.checked ? ['09:00-18:00'] : [];
+            if (!e.target.checked) delete horarios[d];
+            pintarHorarios();
+        } else if (e.target.type === 'time') {
+            const i = +e.target.dataset.i, lado = +e.target.dataset.lado;
+            const partes = horarios[d][i].split('-');
+            partes[lado] = e.target.value || partes[lado];
+            horarios[d][i] = partes.join('-');
+        }
+    });
+    cont.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-accion]');
+        if (!b) return;
+        const d = b.closest('[data-dia]').dataset.dia;
+        if (b.dataset.accion === 'mas') horarios[d].push('17:00-21:00');
+        if (b.dataset.accion === 'quitar') horarios[d].splice(+b.dataset.i, 1);
+        pintarHorarios();
+    });
+    $('btn-copiar-horario')?.addEventListener('click', () => {
+        const primero = DIAS.map(([d]) => d).find(d => horarios[d]?.length);
+        if (!primero) { contexto.aviso('Primero marcá un día con su horario.'); return; }
+        ['1', '2', '3', '4', '5'].forEach(d => { horarios[d] = [...horarios[primero]]; });
+        pintarHorarios();
+    });
+}
+
+// ---------- Mapa ----------
+function ayudaMapa(texto) { const a = $('mapa-ayuda'); if (a) a.textContent = texto; }
+
+async function asegurarMapa() {
+    if (selector) return selector;
+    const cont = $('selector-mapa');
+    if (!cont) return null;
+    try {
+        selector = await selectorUbicacion(cont, ubicacion, (p) => {
+            ubicacion = p;
+            ayudaMapa(p ? '✅ Ubicación marcada. Podés arrastrar el marcador para ajustarla.' : 'Sin ubicación en el mapa.');
+        });
+    } catch (e) {
+        ayudaMapa('⚠️ No se pudo cargar el mapa. Revisá tu conexión.');
+    }
+    return selector;
+}
+
+function iniciarMapa() {
+    // El mapa se arma recién cuando el formulario está a la vista
+    const cont = $('selector-mapa');
+    if (cont && 'IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entradas) => {
+            if (entradas.some(e => e.isIntersecting)) asegurarMapa().then(s => s?.refrescar());
+        });
+        io.observe(cont);
+    }
+    $('btn-buscar-mapa')?.addEventListener('click', async () => {
+        const texto = $('direccion').value.trim();
+        if (!texto) { ayudaMapa('Escribí primero la dirección.'); $('direccion').focus(); return; }
+        ayudaMapa('Buscando…');
+        try {
+            const [r] = await buscarDireccion(texto);
+            const s = await asegurarMapa();
+            if (!r) { ayudaMapa('No la encontramos. Tocá el mapa para marcar el lugar a mano.'); return; }
+            s?.poner(r.lat, r.lng);
+            ayudaMapa('✅ La encontramos. Revisá que el marcador esté bien y arrastralo si hace falta.');
+        } catch (e) { ayudaMapa('⚠️ La búsqueda no respondió. Tocá el mapa para marcar el lugar.'); }
+    });
+    $('btn-mi-ubicacion')?.addEventListener('click', () => {
+        if (!navigator.geolocation) { ayudaMapa('Tu navegador no permite usar la ubicación.'); return; }
+        ayudaMapa('Buscando tu ubicación…');
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+            const s = await asegurarMapa();
+            s?.poner(pos.coords.latitude, pos.coords.longitude);
+        }, () => ayudaMapa('⚠️ No pudimos usar tu ubicación. Revisá el permiso o tocá el mapa.'), { enableHighAccuracy: true, timeout: 15000 });
+    });
+    $('btn-quitar-mapa')?.addEventListener('click', async () => { (await asegurarMapa())?.quitar(); });
+}
+
+// ---------- Fotos ----------
+// Achica y recorta en el celular: las fotos de cámara pesan varios MB y acá
+// quedan en ~100–200 KB. El logo se recorta cuadrado al centro.
+export async function comprimir(archivo, { lado, cuadrado }) {
+    const bmp = await createImageBitmap(archivo, { imageOrientation: 'from-image' }).catch(() => null);
+    const img = bmp || await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = URL.createObjectURL(archivo); });
+    let sx = 0, sy = 0, sw = img.width, sh = img.height;
+    if (cuadrado) { const m = Math.min(sw, sh); sx = (sw - m) / 2; sy = (sh - m) / 2; sw = sh = m; }
+    const escala = Math.min(1, lado / Math.max(sw, sh));
+    const c = document.createElement('canvas');
+    c.width = Math.round(sw * escala); c.height = Math.round(sh * escala);
+    c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    let blob = await new Promise(r => c.toBlob(r, 'image/webp', 0.8));
+    let ext = 'webp';
+    if (!blob || blob.type !== 'image/webp') { blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); ext = 'jpg'; }
+    return { blob, ext, url: URL.createObjectURL(blob) };
+}
+
+const nombreNuevo = (ext) => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+function pintarFotos() {
+    const uid = contexto?.uid();
+    const vista = (f) => f.url || urlFoto(uid, f.nombre);
+    const vl = $('vista-logo');
+    if (vl) vl.innerHTML = logo ? `<img src="${vista(logo)}" alt="Logo"><button type="button" data-quitar="logo" aria-label="Quitar logo">✕</button>` : '<span>Sin logo</span>';
+    const vf = $('vista-fotos');
+    if (vf) vf.innerHTML = fotos.map((f, i) => `<div class="ficha-fotos__item"><img src="${vista(f)}" alt="Foto ${i + 1}"><button type="button" data-quitar="${i}" aria-label="Quitar foto ${i + 1}">✕</button></div>`).join('');
+    const lf = $('label-fotos');
+    if (lf) lf.hidden = fotos.length >= MAX_FOTOS;
+}
+
+function iniciarFotos() {
+    const seccion = $('ficha-fotos');
+    if (!seccion) return;
+    seccion.hidden = !FOTOS_ACTIVAS;
+    if (!FOTOS_ACTIVAS) return;
+    $('input-logo').addEventListener('change', async (e) => {
+        const a = e.target.files[0]; e.target.value = '';
+        if (!a) return;
+        if (logo?.nombre) aBorrar.push(logo.nombre);
+        logo = await comprimir(a, { lado: 480, cuadrado: true });
+        pintarFotos();
+    });
+    $('input-fotos').addEventListener('change', async (e) => {
+        const lista = [...e.target.files].slice(0, MAX_FOTOS - fotos.length); e.target.value = '';
+        for (const a of lista) fotos.push(await comprimir(a, { lado: 1400 }));
+        pintarFotos();
+    });
+    seccion.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-quitar]');
+        if (!b) return;
+        const q = b.dataset.quitar;
+        const sacado = q === 'logo' ? logo : fotos[+q];
+        if (sacado?.nombre) aBorrar.push(sacado.nombre);
+        if (sacado?.url) URL.revokeObjectURL(sacado.url);
+        if (q === 'logo') logo = null; else fotos.splice(+q, 1);
+        pintarFotos();
+    });
+}
+
+// Sube las fotos nuevas y borra las que se quitaron. Devuelve los nombres.
+async function subirFotos(uid) {
+    const pendientes = [logo, ...fotos].filter(f => f && f.blob);
+    if (pendientes.length || aBorrar.length) {
+        const [{ getStorage, ref, uploadBytes, deleteObject }] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js'),
+        ]);
+        const storage = getStorage(contexto.app);
+        for (const f of pendientes) {
+            const nombre = nombreNuevo(f.ext);
+            await uploadBytes(ref(storage, `fichas/${uid}/${nombre}`), f.blob, {
+                contentType: f.ext === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'public, max-age=31536000',
+            });
+            delete f.blob; f.nombre = nombre;
+        }
+        // Las que se quitaron: se borran sin frenar el guardado
+        aBorrar.splice(0).forEach(n => deleteObject(ref(storage, `fichas/${uid}/${n}`)).catch(() => {}));
+    }
+    return { logo: logo?.nombre || '', fotos: fotos.map(f => f.nombre).filter(Boolean) };
+}
+
+// ---------- API para app.js ----------
+export function iniciarFormularioFicha({ app, aviso, uid }) {
+    contexto = { app, aviso, uid };
+    const pagos = $('opciones-pagos');
+    if (pagos) pagos.innerHTML = PAGOS.map(([v, ico, txt]) =>
+        `<label class="ficha-form__pago"><input type="checkbox" name="pagos" value="${v}"> ${ico} ${txt}</label>`).join('');
+    const estado = $('estado');
+    if (estado) estado.innerHTML = ESTADOS.map(([v, txt]) => `<option value="${v}">${txt}</option>`).join('');
+    const desc = $('descripcion'), cuenta = $('descripcion-cuenta');
+    if (desc && cuenta) desc.addEventListener('input', () => { cuenta.textContent = desc.value.length; });
+    iniciarHorarios();
+    iniciarMapa();
+    iniciarFotos();
+    cargarEnFormulario({});
+}
+
+/** Completa las partes nuevas con los datos de una ficha (o las vacía con {}). */
+export function cargarEnFormulario(data) {
+    horarios = leerHorarios(data.horarios);
+    pintarHorarios();
+    $('direccion').value = data.direccion || '';
+    ubicacion = tieneUbicacion(data) ? { lat: data.lat, lng: data.lng } : null;
+    if (selector) { ubicacion ? selector.poner(ubicacion.lat, ubicacion.lng) : selector.quitar(); }
+    ayudaMapa(ubicacion ? '✅ Ubicación marcada. Podés arrastrar el marcador para ajustarla.'
+        : 'Tocá el mapa o arrastrá el marcador para ajustar el lugar. Si atendés solo a domicilio u online, dejalo vacío.');
+    $('delivery').checked = data.delivery === true;
+    document.querySelectorAll('#opciones-pagos input').forEach(i => { i.checked = (data.pagos || []).includes(i.value); });
+    $('telefono').value = data.telefono || '';
+    $('email').value = data.email || '';
+    $('web').value = data.web || '';
+    $('googleMaps').value = data.googleMaps || '';
+    $('estado').value = ESTADOS.some(([v]) => v === data.estado) ? data.estado : 'activo';
+    logo = nombreFotoValido(data.logo) ? { nombre: data.logo } : null;
+    fotos = (Array.isArray(data.fotos) ? data.fotos : []).filter(nombreFotoValido).slice(0, MAX_FOTOS).map(nombre => ({ nombre }));
+    aBorrar = [];
+    pintarFotos();
+    const cuenta = $('descripcion-cuenta');
+    if (cuenta) cuenta.textContent = ($('descripcion').value || '').length;
+}
+
+/** Lee las partes nuevas (y sube las fotos). Lanza error si una foto no se pudo subir. */
+export async function leerDelFormulario(uid) {
+    const web = $('web').value.trim();
+    const datos = {
+        horarios: escribirHorarios(horarios),
+        direccion: $('direccion').value.trim().slice(0, 120),
+        lat: ubicacion ? ubicacion.lat : null,
+        lng: ubicacion ? ubicacion.lng : null,
+        telefono: $('telefono').value.replace(/\D/g, '').slice(0, 15),
+        email: $('email').value.trim().slice(0, 120),
+        web: web && !/^https?:\/\//i.test(web) ? `https://${web}` : web,
+        googleMaps: $('googleMaps').value.trim().slice(0, 300),
+        delivery: $('delivery').checked,
+        pagos: [...document.querySelectorAll('#opciones-pagos input:checked')].map(i => i.value),
+        estado: $('estado').value || 'activo',
+    };
+    if (datos.telefono.length < 6) datos.telefono = '';
+    if (FOTOS_ACTIVAS) Object.assign(datos, await subirFotos(uid));
+    return datos;
+}
+
+/** Revisa lo que las reglas van a rechazar, con un mensaje claro. */
+export function problemaEnFicha(d) {
+    if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return { campo: 'email', texto: 'El email no parece válido.' };
+    if (d.web && !/^https?:\/\/[^\s]+\.[^\s]+$/.test(d.web)) return { campo: 'web', texto: 'El sitio web no parece válido.' };
+    if (d.googleMaps && !/^(https:\/\/)?(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.com(\.ar)?\/maps|maps\.google\.com)\S*$/.test(d.googleMaps)) {
+        return { campo: 'googleMaps', texto: 'El enlace de Google Maps tiene que ser el que copiás desde "Compartir" en Google Maps.' };
+    }
+    return null;
+}
