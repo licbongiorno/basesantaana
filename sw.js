@@ -8,7 +8,7 @@
 //   app.js aparte.
 // Al publicar cambios grandes de este archivo, subir VERSION.
 // ==========================================
-const VERSION = 'v3';
+const VERSION = 'v2';
 const CACHE = `santa-ana-guia-${VERSION}`;
 
 const ESENCIALES = [
