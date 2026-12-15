@@ -2,7 +2,7 @@
 
 La web ya funciona sin estos pasos. Mientras no estén hechos, los vecinos pueden cargar
 los datos nuevos de la ficha (horarios, dirección, mapa, teléfono, pagos…), pero se guardan
-solo en su celular; se suben solos apenas se hagan los pasos 1 o 2 y la persona vuelva a entrar.
+solo en su celular; se suben solos apenas se hagan los pasos 1 o 2 (el paso 1 ya está hecho) y la persona vuelva a entrar.
 
 > **Qué depende de las reglas nuevas:** horarios, mapa, pagos, fecha de alta, "Le compro al barrio",
 > beneficios y la **Agenda del barrio**. Hasta que se publiquen, la agenda no aparece en la portada
@@ -29,17 +29,13 @@ Con esto, cada vez que cambien las reglas, GitHub las publica solo después de p
 Si preferís no hacer el paso 1: Firebase Console → Firestore Database → **Reglas** →
 reemplazá todo por el contenido de `firestore.rules` de este repositorio → **Publicar**.
 
-## 3. Activar las fotos (cuando quieras)
+## 3. Fotos: ya están activas y son gratis
 
-1. Firebase Console → **Storage** → Comenzar. Si pide pasar al plan **Blaze** (pago por uso),
-   aceptalo: para el tamaño de la guía el uso entra en la parte gratuita.
-2. Poné una alerta de gasto para dormir tranquilo: https://console.cloud.google.com/billing/budgets
-   → Crear presupuesto → monto **$1** (o el mínimo) → alertas al 50 % y 100 %.
-3. En GitHub → Settings → Secrets and variables → Actions → pestaña **Variables** →
-   New variable → nombre `STORAGE_ACTIVO`, valor `true`.
-4. Avisame y cambio `FOTOS_ACTIVAS` a `true` en `ficha.js` (es una sola línea) y publico.
-   Las reglas de Storage (`storage.rules`) ya están escritas y probadas: solo el dueño puede
-   subir fotos a su ficha, de hasta 700 KB, y las fotos se comprimen en el celular antes de subir.
+No hace falta Firebase Storage ni el plan Blaze. Las fotos se achican en el celular
+(logo ~20–40 KB, fotos hasta ~140 KB) y se guardan como texto dentro de Firestore, en la
+colección `fotos`, igual que en Red Ariadna. La web las muestra en `/foto/<nombre>`
+(`api/foto.js`), y Vercel las guarda en su caché, así que Firestore se lee una sola vez por foto.
+Con el plan gratuito de Firestore (1 GB) entran miles de fotos.
 
 ## 4. Actualización diaria de las páginas de Google
 

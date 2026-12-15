@@ -181,7 +181,7 @@ function horariosGoogle(texto) {
 
 function negocio(p) {
     const redes = [enlaceRed(p.instagram, 'instagram'), enlaceRed(p.facebook, 'facebook'), enlaceWeb(p.web)].filter(Boolean);
-    const imagenes = [logoDe(p), ...fotosDe(p)].filter(Boolean);
+    const imagenes = [logoDe(p), ...fotosDe(p)].filter(Boolean).map(u => SITIO + u);
     const horarios = horariosGoogle(p.horarios);
     return {
         '@context': 'https://schema.org', '@type': 'LocalBusiness',
@@ -282,7 +282,7 @@ ${otros.map(tarjeta).join('\n')}
     return pagina({
         titulo: `${p.nombre} - ${p.rubro} en ${LUGAR} | Santa Ana Guía`,
         descripcion: `${p.nombre}, ${p.rubro.toLowerCase()} en ${LUGAR}. ${recortar(p.descripcion, 120)} Contacto por WhatsApp.`,
-        ruta, cuerpo, tipoOg: 'profile', idProfesional: p.id, imagen: fotosDe(p)[0] || logoDe(p),
+        ruta, cuerpo, tipoOg: 'profile', idProfesional: p.id, imagen: (fotosDe(p)[0] || logoDe(p)) ? SITIO + (fotosDe(p)[0] || logoDe(p)) : '',
         datos: [m.datos, negocio(p)],
     });
 }

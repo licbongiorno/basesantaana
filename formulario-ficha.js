@@ -173,21 +173,32 @@ function iniciarMapa() {
 }
 
 // ---------- Fotos ----------
-// Achica y recorta en el celular: las fotos de cámara pesan varios MB y acá
-// quedan en ~100–200 KB. El logo se recorta cuadrado al centro.
+// Achica y recorta en el celular y la guarda como texto (data URL) dentro de
+// Firestore: gratis, sin Storage. Cada foto tiene que entrar en MAX_DATA
+// caracteres (las reglas aceptan hasta 200.000), así que baja la calidad y
+// el tamaño hasta que entre. El logo se recorta cuadrado al centro.
+const MAX_DATA = 190000;
 export async function comprimir(archivo, { lado, cuadrado }) {
     const bmp = await createImageBitmap(archivo, { imageOrientation: 'from-image' }).catch(() => null);
     const img = bmp || await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = URL.createObjectURL(archivo); });
     let sx = 0, sy = 0, sw = img.width, sh = img.height;
     if (cuadrado) { const m = Math.min(sw, sh); sx = (sw - m) / 2; sy = (sh - m) / 2; sw = sh = m; }
-    const escala = Math.min(1, lado / Math.max(sw, sh));
     const c = document.createElement('canvas');
-    c.width = Math.round(sw * escala); c.height = Math.round(sh * escala);
-    c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    let blob = await new Promise(r => c.toBlob(r, 'image/webp', 0.8));
-    let ext = 'webp';
-    if (!blob || blob.type !== 'image/webp') { blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); ext = 'jpg'; }
-    return { blob, ext, url: URL.createObjectURL(blob) };
+    const webp = c.toDataURL('image/webp').startsWith('data:image/webp');
+    const tipo = webp ? 'image/webp' : 'image/jpeg';
+    let data = '';
+    for (let max = lado; max >= 200; max = Math.round(max * 0.8)) {
+        const escala = Math.min(1, max / Math.max(sw, sh));
+        c.width = Math.round(sw * escala); c.height = Math.round(sh * escala);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        for (const q of [0.8, 0.68, 0.56]) {
+            data = c.toDataURL(tipo, q);
+            if (data.length <= MAX_DATA) return { data, ext: webp ? 'webp' : 'jpg', url: data };
+        }
+    }
+    throw new Error('No pudimos achicar esa foto. Probá con otra.');
 }
 
 const nombreNuevo = (ext) => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
@@ -211,13 +222,19 @@ function iniciarFotos() {
     $('input-logo').addEventListener('change', async (e) => {
         const a = e.target.files[0]; e.target.value = '';
         if (!a) return;
-        if (logo?.nombre) aBorrar.push(logo.nombre);
-        logo = await comprimir(a, { lado: 480, cuadrado: true });
+        try {
+            const nuevo = await comprimir(a, { lado: 400, cuadrado: true });
+            if (logo?.nombre) aBorrar.push(logo.nombre);
+            logo = nuevo;
+        } catch { contexto.aviso('No pudimos abrir esa imagen. Probá con una foto JPG o PNG.'); }
         pintarFotos();
     });
     $('input-fotos').addEventListener('change', async (e) => {
         const lista = [...e.target.files].slice(0, MAX_FOTOS - fotos.length); e.target.value = '';
-        for (const a of lista) fotos.push(await comprimir(a, { lado: 1400 }));
+        for (const a of lista) {
+            try { fotos.push(await comprimir(a, { lado: 1200 })); }
+            catch { contexto.aviso('No pudimos abrir una de las imágenes. Probá con una foto JPG o PNG.'); }
+        }
         pintarFotos();
     });
     seccion.addEventListener('click', (e) => {
@@ -226,29 +243,25 @@ function iniciarFotos() {
         const q = b.dataset.quitar;
         const sacado = q === 'logo' ? logo : fotos[+q];
         if (sacado?.nombre) aBorrar.push(sacado.nombre);
-        if (sacado?.url) URL.revokeObjectURL(sacado.url);
         if (q === 'logo') logo = null; else fotos.splice(+q, 1);
         pintarFotos();
     });
 }
 
-// Sube las fotos nuevas y borra las que se quitaron. Devuelve los nombres.
+// Guarda las fotos nuevas en Firestore (fotos/<nombre>) y borra las que se
+// quitaron. Devuelve los nombres para la ficha.
 async function subirFotos(uid) {
-    const pendientes = [logo, ...fotos].filter(f => f && f.blob);
+    const pendientes = [logo, ...fotos].filter(f => f && f.data);
     if (pendientes.length || aBorrar.length) {
-        const [{ getStorage, ref, uploadBytes, deleteObject }] = await Promise.all([
-            import('https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js'),
-        ]);
-        const storage = getStorage(contexto.app);
+        const { getFirestore, doc, setDoc, deleteDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js');
+        const db = getFirestore(contexto.app);
         for (const f of pendientes) {
             const nombre = nombreNuevo(f.ext);
-            await uploadBytes(ref(storage, `fichas/${uid}/${nombre}`), f.blob, {
-                contentType: f.ext === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'public, max-age=31536000',
-            });
-            delete f.blob; f.nombre = nombre;
+            await setDoc(doc(db, 'fotos', nombre), { uid, data: f.data, creado: serverTimestamp() });
+            delete f.data; f.nombre = nombre;
         }
         // Las que se quitaron: se borran sin frenar el guardado
-        aBorrar.splice(0).forEach(n => deleteObject(ref(storage, `fichas/${uid}/${n}`)).catch(() => {}));
+        aBorrar.splice(0).forEach(n => deleteDoc(doc(db, 'fotos', n)).catch(() => {}));
     }
     return { logo: logo?.nombre || '', fotos: fotos.map(f => f.nombre).filter(Boolean) };
 }
