@@ -1653,6 +1653,20 @@ function aplicarFiltros() {
     if (!new URLSearchParams(window.location.search).has('id')) aplicarSEO(seoListado());
     if (mapaAbierto) actualizarMapaDirectorio();
 
+    // Cuántos resultados hay y, mientras se filtra, sin la tarjeta de "Publicá gratis"
+    const filtrando = !!(textoBusqueda || filtroActivo || rubroActivo);
+    document.body.classList.toggle('filtrando', filtrando);
+    const cta = document.querySelector('.tarjeta-cta-unirse');
+    if (cta) cta.classList.toggle('hidden', filtrando);
+    const conteo = document.getElementById('conteo-resultados');
+    if (conteo && tarjetas.length) {
+        const n = tarjetasVisibles;
+        const que = buscador && buscador.value.trim() ? ` para “${buscador.value.trim()}”` : rubroActivo ? ` en ${rubroActivo}` : '';
+        conteo.textContent = filtrando
+            ? (n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}${que}` : '')
+            : `${tarjetas.length} en la guía`;
+    }
+
     clearTimeout(timeoutRegistroBusqueda);
     if (tarjetasVisibles === 0 && tarjetas.length > 0 && textoBusqueda.length >= 3) {
         timeoutRegistroBusqueda = setTimeout(() => registrarBusquedaSinResultados(textoBusqueda), 2000);
@@ -1726,7 +1740,7 @@ function restaurarFiltrosDesdeURL(params) {
 
 const selectRubro = document.getElementById('filtro-rubro');
 if (selectRubro) {
-    selectRubro.addEventListener('change', () => elegirRubro(selectRubro.value));
+    selectRubro.addEventListener('change', () => { elegirRubro(selectRubro.value); if (selectRubro.value) llevarAResultados(); });
 }
 
 // Registra (una vez por sesión y término) lo que la gente busca y no encuentra,
@@ -1744,8 +1758,32 @@ const inputBuscador = document.getElementById('buscador');
 if (inputBuscador) {
     inputBuscador.addEventListener('input', () => {
         clearTimeout(timeoutBusqueda);
-        timeoutBusqueda = setTimeout(aplicarFiltros, 300);
+        timeoutBusqueda = setTimeout(() => {
+            aplicarFiltros();
+            if (inputBuscador.value.trim().length >= 2) llevarAResultados();
+        }, 300);
     });
+    // Enter en el teclado del celular: cierra el teclado y muestra los resultados
+    inputBuscador.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        clearTimeout(timeoutBusqueda);
+        aplicarFiltros();
+        inputBuscador.blur();
+        llevarAResultados();
+    });
+}
+
+// Baja la pantalla hasta los resultados (con el buscador fijo arriba),
+// para no tener que scrollear toda la cabecera después de buscar.
+function llevarAResultados() {
+    const destino = document.getElementById('barra-resultados') || listaServicios;
+    if (!destino) return;
+    // 84px: lo que ocupa el buscador cuando queda fijo arriba
+    const objetivo = Math.max(destino.getBoundingClientRect().top + window.scrollY - 84, medirUmbralBuscador() + 2);
+    if (window.scrollY >= objetivo - 10) return; // ya se ven
+    const reducir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: objetivo, behavior: reducir ? 'auto' : 'smooth' });
 }
 
 document.querySelectorAll('.filter-btn').forEach(btn => {
@@ -1760,17 +1798,25 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
         }
         aplicarFiltros();
         pintarHojaRubros();
+        if (filtroActivo) llevarAResultados();
     });
 });
 
 const searchContainer = document.querySelector('.search-container');
 const header = document.getElementById('main-header');
 
+// El buscador queda fijo arriba apenas sale de la pantalla
+let umbralBuscadorFijo = 0;
+function medirUmbralBuscador() {
+    if (searchContainer && !searchContainer.classList.contains('sticky-search')) {
+        umbralBuscadorFijo = searchContainer.getBoundingClientRect().bottom + window.scrollY;
+    }
+    return umbralBuscadorFijo;
+}
+
 if (searchContainer && header) {
     window.addEventListener('scroll', () => {
-        const headerBottom = header.offsetTop + header.offsetHeight;
-        
-        if (window.scrollY > headerBottom) {
+        if (window.scrollY > medirUmbralBuscador()) {
             searchContainer.classList.add('sticky-search');
             document.body.classList.add('has-sticky-search');
         } else {
@@ -1955,7 +2001,7 @@ if (bnav && bsheet) {
             elegirRubro(item.dataset.rubro);
             cerrarHoja();
             marcarBnav('inicio');
-            document.getElementById('lista-servicios')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            llevarAResultados();
         }
         if (e.target.closest('.bsheet-sumar')) cerrarHoja();
     });
