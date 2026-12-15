@@ -41,6 +41,7 @@ export const GRUPOS_RUBROS = [
             ['Verdulería', '🥬'],
             ['Panadería y Confitería', '🥖'],
             ['Pizzería y Rotisería', '🍕'],
+            ['Heladería', '🍦'],
             ['Gastronomía', '🍽️'],
             ['Kiosco y Bebidas', '🥤'],
             ['Ferretería y Corralón', '🔩'],
@@ -49,6 +50,8 @@ export const GRUPOS_RUBROS = [
             ['Librería y Regalería', '🎁'],
             ['Forrajería y Pet Shop', '🦴'],
             ['Vivero', '🪴'],
+            ['Lavadero', '🧺'],
+            ['Gomería', '🛞'],
             ['Emprendimientos y Productos Caseros', '🫙'],
         ],
     },
@@ -83,6 +86,10 @@ const EQUIVALENCIAS = {
     'Farmacia': 'Farmacia y Perfumería',
     'Forrajería': 'Forrajería y Pet Shop',
     'Emprendimientos': 'Emprendimientos y Productos Caseros',
+    'Helados': 'Heladería',
+    'Lavandería': 'Lavadero',
+    'Lavadero de Ropa': 'Lavadero',
+    'Gomero': 'Gomería',
 };
 
 const normalizar = (texto) => String(texto || '')
