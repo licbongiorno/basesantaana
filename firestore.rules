@@ -129,7 +129,9 @@ service cloud.firestore {
       allow create: if request.auth != null
                     && request.resource.data.usuarioId == request.auth.uid
                     && request.resource.data.keys().hasAll(camposObligatorios())
-                    && request.resource.data.keys().hasOnly(camposEditables())
+                    && request.resource.data.keys().hasOnly(camposEditables().concat(['fechaAlta']))
+                    // "fechaAlta" (opcional) es la hora del servidor al crear: no se puede inventar
+                    && (!('fechaAlta' in request.resource.data) || request.resource.data.fechaAlta == request.time)
                     && datosValidos();
 
       // Editar (dueño): no puede cambiar de dueño ni tocar destacado/contadores

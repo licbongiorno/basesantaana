@@ -1103,3 +1103,10 @@ body.filtrando #vista-directorio { min-height: 100vh; min-height: 100dvh; }
 @media (prefers-reduced-motion: reduce) {
     .bnav-circulo::before, .bnav .bnav-centro .bnav-circulo { animation: none !important; }
 }
+
+/* Etiqueta de ficha nueva (últimos 30 días) */
+.etiqueta-nuevo {
+    align-self: flex-start; display: inline-block; margin: 0 0 .3rem; padding: 2px 8px; border-radius: 999px;
+    font-size: .7rem; font-weight: 700; color: #7c2d12; background: #ffedd5; border: 1px solid #fdba74;
+}
+[data-theme="dark"] .etiqueta-nuevo { color: #fed7aa; background: rgba(251, 146, 60, .15); border-color: rgba(251, 146, 60, .45); }
