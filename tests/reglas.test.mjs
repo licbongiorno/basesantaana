@@ -19,7 +19,8 @@ await t('crear a nombre de otro', no(addDoc(collection(beto,'servicios'), form('
 await t('crear con destacado', no(addDoc(collection(ana,'servicios'), {...form('ana'), destacado:true})));
 await t('crear con vistas', no(addDoc(collection(ana,'servicios'), {...form('ana'), vistas:999})));
 await t('whatsapp inválido', no(addDoc(collection(ana,'servicios'), {...form('ana'), whatsapp:'abc'})));
-await t('descripción > 400', no(addDoc(collection(ana,'servicios'), {...form('ana'), descripcion:'x'.repeat(401)})));
+await t('descripción de 1200', ok(addDoc(collection(ana,'servicios'), {...form('ana'), descripcion:'x'.repeat(1200)})));
+await t('descripción > 1200', no(addDoc(collection(ana,'servicios'), {...form('ana'), descripcion:'x'.repeat(1201)})));
 await t('ana edita (form completo)', ok(updateDoc(doc(ana,'servicios','s1'), form('ana'))));
 await t('ana se pone destacado', no(updateDoc(doc(ana,'servicios','s1'), {...form('ana'), destacado:true})));
 await t('ana se infla vistas', no(updateDoc(doc(ana,'servicios','s1'), {...form('ana'), vistas:1000})));
@@ -63,6 +64,32 @@ await t('horario > 80', no(addDoc(collection(ana,'servicios'), {...form('ana'), 
 await t('zona no texto', no(addDoc(collection(ana,'servicios'), {...form('ana'), zona: 5})));
 await t('edita agregando horario', ok(updateDoc(doc(ana,'servicios','s2'), {...form('ana'), horario:'Lunes a viernes', zona:''})));
 await t('crea sin descripción', no(addDoc(collection(ana,'servicios'), (({descripcion, ...x}) => x)(form('ana')))));
+
+// ---- Ficha ampliada (ver ficha.js) ----
+const ficha = { horarios:'1=09:00-13:00,17:00-21:00|6=20:00-02:00', direccion:'Av. San Martín 123', lat:-31.45, lng:-64.35,
+  telefono:'3514567890', web:'https://mipizzeria.com.ar', email:'hola@mipizzeria.com.ar', googleMaps:'https://maps.app.goo.gl/abc123',
+  delivery:true, pagos:['efectivo','mercadopago'], estado:'activo', logo:'k3j9x2ab.webp', fotos:['a1b2c3d4.webp','e5f6g7h8.jpg'] };
+await t('crea ficha completa', ok(addDoc(collection(ana,'servicios'), {...form('ana'), ...ficha})));
+await t('ficha con campos vacíos', ok(addDoc(collection(ana,'servicios'), {...form('ana'), horarios:'', web:'', email:'', telefono:'', googleMaps:'', logo:'', fotos:[], pagos:[], lat:null, lng:null})));
+await t('edita sumando ficha', ok(updateDoc(doc(ana,'servicios','s2'), {...form('ana'), ...ficha})));
+await t('edita sacando ubicación', ok(updateDoc(doc(ana,'servicios','s2'), {...form('ana'), lat:null, lng:null})));
+await t('horario mal escrito', no(addDoc(collection(ana,'servicios'), {...form('ana'), horarios:'lunes de 9 a 13'})));
+await t('horario hora 25', no(addDoc(collection(ana,'servicios'), {...form('ana'), horarios:'1=25:00-26:00'})));
+await t('horario día 8', no(addDoc(collection(ana,'servicios'), {...form('ana'), horarios:'8=09:00-13:00'})));
+await t('solo latitud', no(addDoc(collection(ana,'servicios'), {...form('ana'), lat:-31.4})));
+await t('ubicación fuera de Argentina', no(addDoc(collection(ana,'servicios'), {...form('ana'), lat:40.4, lng:-3.7})));
+await t('ubicación en texto', no(addDoc(collection(ana,'servicios'), {...form('ana'), lat:'-31', lng:'-64'})));
+await t('teléfono con letras', no(addDoc(collection(ana,'servicios'), {...form('ana'), telefono:'llamame'})));
+await t('email inválido', no(addDoc(collection(ana,'servicios'), {...form('ana'), email:'nada'})));
+await t('Google Maps de otro sitio', no(addDoc(collection(ana,'servicios'), {...form('ana'), googleMaps:'https://evil.com/maps'})));
+await t('pago inventado', no(addDoc(collection(ana,'servicios'), {...form('ana'), pagos:['bitcoin']})));
+await t('delivery en texto', no(addDoc(collection(ana,'servicios'), {...form('ana'), delivery:'si'})));
+await t('estado inventado', no(addDoc(collection(ana,'servicios'), {...form('ana'), estado:'premium'})));
+await t('ficha oculta', ok(addDoc(collection(ana,'servicios'), {...form('ana'), estado:'oculto'})));
+await t('logo con ruta', no(addDoc(collection(ana,'servicios'), {...form('ana'), logo:'../otro/foto.webp'})));
+await t('logo de otro sitio', no(addDoc(collection(ana,'servicios'), {...form('ana'), logo:'https://evil.com/x.webp'})));
+await t('5 fotos', no(addDoc(collection(ana,'servicios'), {...form('ana'), fotos:['a1b2c3d4.webp','a1b2c3d5.webp','a1b2c3d6.webp','a1b2c3d7.webp','a1b2c3d8.webp']})));
+await t('campo desconocido', no(addDoc(collection(ana,'servicios'), {...form('ana'), precio:100})));
 
 // ---- Recomendaciones ----
 await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(),'servicios','s3'), { ...form('ana'), ultimaActualizacion: new Date(), reportes: 2 }); });

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Pruebas automáticas: reglas de Firestore (emulador) y sitio generado (navegador).",
   "scripts": {
-    "reglas": "cp ../firestore.rules firestore.rules && firebase emulators:exec --only firestore --project demo-santa-ana \"node reglas.test.mjs\"",
+    "reglas": "cp ../firestore.rules firestore.rules && cp ../storage.rules storage.rules && firebase emulators:exec --only firestore,storage --project demo-santa-ana \"node reglas.test.mjs && node storage.test.mjs\"",
     "sitio": "node sitio.test.mjs"
   },
   "devDependencies": {

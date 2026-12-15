@@ -13,6 +13,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional, enlaceInvitacion } from '../rubros.js';
+import { htmlFichaExtra, textoConFormato, estaOculto, logoDe, fotosDe, leerHorarios, tieneUbicacion, enlaceWeb, DIAS } from '../ficha.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(RAIZ, 'dist');
@@ -21,7 +22,7 @@ const PROYECTO = 'directorio-santa-ana';
 const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
 const LUGAR = 'Villa Parque Santa Ana';
 
-const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'ficha.js', 'formulario-ficha.js', 'mapa.js', 'mensaje.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
     'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
 const CARPETAS = ['img'];
 
@@ -55,7 +56,7 @@ async function leerServicios() {
         token = json.nextPageToken || '';
     } while (token);
     return docs
-        .filter(d => d.nombre && d.whatsapp)
+        .filter(d => d.nombre && d.whatsapp && !estaOculto(d))
         .map(d => ({ ...d, rubro: rubroCanonico(d.categoria) }));
 }
 
@@ -85,7 +86,7 @@ function enlaceRed(texto, red) {
 }
 
 // ---------- Plantillas ----------
-function pagina({ titulo, descripcion, ruta, cuerpo, datos = [], tipoOg = 'website', idProfesional = '', indexar = true }) {
+function pagina({ titulo, descripcion, ruta, cuerpo, datos = [], tipoOg = 'website', idProfesional = '', indexar = true, imagen = '' }) {
     const url = SITIO + ruta;
     return `<!DOCTYPE html>
 <html lang="es">
@@ -101,9 +102,9 @@ function pagina({ titulo, descripcion, ruta, cuerpo, datos = [], tipoOg = 'websi
     <meta property="og:title" content="${esc(titulo)}">
     <meta property="og:description" content="${esc(descripcion)}">
     <meta property="og:url" content="${esc(url)}">
-    <meta property="og:image" content="${SITIO}/og-image.jpg">
+    ${imagen ? `<meta property="og:image" content="${esc(imagen)}">` : `<meta property="og:image" content="${SITIO}/og-image.jpg">
     <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
+    <meta property="og:image:height" content="630">`}
     <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#0277bd">
     <link rel="icon" href="/favicon.ico" sizes="any">
@@ -154,10 +155,11 @@ const selloRecomendaciones = (p) => {
 
 function tarjeta(p) {
     return `            <article class="tarjeta-servicio ${p.destacado === true ? 'tarjeta-destacada' : ''}">
-                <div class="categoria-tag">${esc(p.rubro)}</div>
+                <div class="tarjeta-cabecera">${logoDe(p) ? `<img class="tarjeta-logo" src="${esc(logoDe(p))}" alt="" width="48" height="48" loading="lazy" decoding="async">` : ''}<div class="categoria-tag">${esc(p.rubro)}</div></div>
                 <h2 class="titulo-con-margen"><a class="tarjeta-enlace" href="${esc(urlProfesional(p.id, p.nombre))}">${esc(p.nombre)}</a>${selloVerificado(p)}</h2>
-                <p class="descripcion">${esc(recortar(p.descripcion, 220))}</p>
-                <div class="info-extra"><span>📍 ${esc(p.ubicacion || 'Consultar')}</span>${p.horario ? `<span>🕒 ${esc(p.horario)}</span>` : ''}${selloRecomendaciones(p)}</div>
+                ${p.horarios ? `<p class="ficha-abierto ficha-abierto--tarjeta" data-horarios="${esc(p.horarios)}" hidden></p>` : ''}
+                <p class="descripcion">${esc(recortar(String(p.descripcion || '').replace(/\*\*/g, ''), 220))}</p>
+                <div class="info-extra"><span>📍 ${esc(p.direccion || p.ubicacion || 'Consultar')}</span>${p.horario ? `<span>🕒 ${esc(p.horario)}</span>` : ''}${p.delivery === true ? '<span>🛵 Delivery</span>' : ''}${selloRecomendaciones(p)}</div>
                 <div class="tarjeta-acciones">
                     <a class="btn-whatsapp rounded-button btn-contacto" href="${esc(enlaceWhatsapp(p))}" target="_blank" rel="noopener noreferrer" data-wa-id="${esc(p.id)}">💬 WhatsApp</a>
                     <a class="rounded-button" href="${esc(urlProfesional(p.id, p.nombre))}">Ver perfil</a>
@@ -165,15 +167,28 @@ function tarjeta(p) {
             </article>`;
 }
 
+// Horarios en el formato de Google: [{ dayOfWeek: 'Monday', opens: '09:00', closes: '13:00' }]
+const DIAS_EN = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
+function horariosGoogle(texto) {
+    return Object.entries(leerHorarios(texto)).flatMap(([d, franjas]) => franjas.map(f => {
+        const [opens, closes] = f.split('-');
+        return { '@type': 'OpeningHoursSpecification', dayOfWeek: `https://schema.org/${DIAS_EN[d]}`, opens, closes };
+    }));
+}
+
 function negocio(p) {
-    const redes = [enlaceRed(p.instagram, 'instagram'), enlaceRed(p.facebook, 'facebook')].filter(Boolean);
+    const redes = [enlaceRed(p.instagram, 'instagram'), enlaceRed(p.facebook, 'facebook'), enlaceWeb(p.web)].filter(Boolean);
+    const imagenes = [logoDe(p), ...fotosDe(p)].filter(Boolean);
+    const horarios = horariosGoogle(p.horarios);
     return {
         '@context': 'https://schema.org', '@type': 'LocalBusiness',
-        name: p.nombre, description: recortar(p.descripcion, 300),
+        name: p.nombre, description: recortar(String(p.descripcion || '').replace(/\*\*/g, ''), 300),
         url: SITIO + urlProfesional(p.id, p.nombre),
         telephone: '+' + numeroWhatsapp(p.whatsapp),
-        image: `${SITIO}/og-image.jpg`,
-        address: { '@type': 'PostalAddress', addressLocality: LUGAR, addressRegion: 'Córdoba', addressCountry: 'AR' },
+        image: imagenes.length ? imagenes : `${SITIO}/og-image.jpg`,
+        address: { '@type': 'PostalAddress', ...(p.direccion ? { streetAddress: p.direccion } : {}), addressLocality: LUGAR, addressRegion: 'Córdoba', addressCountry: 'AR' },
+        ...(tieneUbicacion(p) ? { geo: { '@type': 'GeoCoordinates', latitude: p.lat, longitude: p.lng } } : {}),
+        ...(horarios.length ? { openingHoursSpecification: horarios } : {}),
         areaServed: p.zona || LUGAR,
         ...(redes.length ? { sameAs: redes } : {}),
     };
@@ -225,13 +240,20 @@ function paginaProfesional(p, delMismoRubro) {
     const otros = delMismoRubro.filter(o => o.id !== p.id).slice(0, 6);
     const cuerpo = `${m.html}
         <article class="perfil">
-            <a class="categoria-tag" href="${esc(urlRubro(p.rubro))}">${esc(p.rubro)}</a>
-            <h1 class="pagina-titulo">${esc(p.nombre)}${selloVerificado(p)}</h1>
+            <div class="perfil-cabecera${logoDe(p) ? ' perfil-cabecera--logo' : ''}">
+                ${logoDe(p) ? `<img class="ficha-logo" src="${esc(logoDe(p))}" alt="Logo de ${esc(p.nombre)}" width="88" height="88">` : ''}
+                <div>
+                    <a class="categoria-tag" href="${esc(urlRubro(p.rubro))}">${esc(p.rubro)}</a>
+                    <h1 class="pagina-titulo">${esc(p.nombre)}${selloVerificado(p)}</h1>
+                    ${p.horarios ? `<p class="ficha-abierto" data-horarios="${esc(p.horarios)}" hidden></p>` : ''}
+                </div>
+            </div>
             ${badges ? `<div class="badges-container">${badges}</div>` : ''}
             <div class="modal-sobre">
-                <h2 class="modal-sobre__titulo">Sobre el servicio</h2>
-                <p class="modal-sobre__texto">${esc(p.descripcion)}</p>
+                <h2 class="modal-sobre__titulo">Qué ofrece</h2>
+                <div class="modal-sobre__texto">${textoConFormato(p.descripcion, esc)}</div>
             </div>
+            ${htmlFichaExtra(p, esc)}
             <p class="modal-dato"><strong>Modalidad:</strong> ${esc(p.ubicacion || 'Consultar')}</p>
             ${p.horario ? `<p class="modal-dato"><strong>Horario:</strong> ${esc(p.horario)}</p>` : ''}
             <p class="modal-dato"><strong>Zona de trabajo:</strong> ${esc(p.zona || `${LUGAR}, Córdoba`)}</p>
@@ -241,6 +263,7 @@ function paginaProfesional(p, delMismoRubro) {
                 ${ig ? `<a class="btn-social btn-ig" href="${esc(ig)}" target="_blank" rel="noopener noreferrer">Instagram</a>` : ''}
                 ${fb ? `<a class="btn-social btn-fb" href="${esc(fb)}" target="_blank" rel="noopener noreferrer">Facebook</a>` : ''}
                 <button type="button" class="btn-modal-action btn-compartir-pagina" data-titulo="${esc(p.nombre)}">📤 Compartir</button>
+                <button type="button" class="btn-modal-action" data-qr-nombre="${esc(p.nombre)}" data-qr-rubro="${esc(p.rubro)}">📱 Código QR</button>
             </div>
             <button type="button" class="btn-recomendar" data-recomendar-id="${esc(p.id)}" data-cantidad="${recomendaciones(p)}" aria-pressed="false">👍 Lo recomiendo${recomendaciones(p) ? ` <span class="btn-recomendar__n">${recomendaciones(p)}</span>` : ''}</button>
             <button type="button" class="btn-reportar" data-reportar-id="${esc(p.id)}" data-nombre="${esc(p.nombre)}">⚠️ Avisar un dato incorrecto</button>
@@ -255,7 +278,7 @@ ${otros.map(tarjeta).join('\n')}
     return pagina({
         titulo: `${p.nombre} - ${p.rubro} en ${LUGAR} | Santa Ana Guía`,
         descripcion: `${p.nombre}, ${p.rubro.toLowerCase()} en ${LUGAR}. ${recortar(p.descripcion, 120)} Contacto por WhatsApp.`,
-        ruta, cuerpo, tipoOg: 'profile', idProfesional: p.id,
+        ruta, cuerpo, tipoOg: 'profile', idProfesional: p.id, imagen: fotosDe(p)[0] || logoDe(p),
         datos: [m.datos, negocio(p)],
     });
 }

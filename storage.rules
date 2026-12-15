@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// Fotos de las fichas (logo y hasta 4 fotos por cuenta, ver ficha.js).
+// Cualquiera las ve; solo el dueño de la cuenta sube o borra las suyas.
+// La web las achica antes de subirlas: acá se pone un tope por las dudas.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /fichas/{uid}/{archivo} {
+      allow read: if true;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+                            && archivo.matches('^[a-z0-9-]{8,40}[.](webp|jpg)$')
+                            && request.resource.size < 700 * 1024
+                            && request.resource.contentType.matches('image/(webp|jpeg)');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

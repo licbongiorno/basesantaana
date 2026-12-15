@@ -135,6 +135,9 @@
             <button class="filter-btn" data-filter="urgencias">🚨 Urgencias</button>
             <button class="filter-btn" data-filter="online">💻 Online</button>
             <button class="filter-btn" data-filter="domicilio">🏠 A Domicilio</button>
+            <button class="filter-btn" data-filter="abierto">🟢 Abierto ahora</button>
+            <button class="filter-btn" data-filter="delivery">🛵 Delivery</button>
+            <button class="filter-btn" data-filter="favoritos">❤️ Guardados</button>
             <label class="sr-only" for="filtro-rubro">Filtrar por rubro</label>
             <select id="filtro-rubro" class="filter-select">
                 <option value="">📋 Todos los rubros</option>
@@ -144,6 +147,21 @@
 
     <main class="container">
         <div id="vista-directorio">
+            <div class="barra-resultados">
+                <label class="sr-only" for="orden">Ordenar</label>
+                <select id="orden" class="orden-select">
+                    <option value="">↕ Orden: recomendados</option>
+                    <option value="az">↕ Orden: A–Z</option>
+                    <option value="abiertos">↕ Orden: abiertos primero</option>
+                    <option value="cerca">↕ Orden: más cerca mío</option>
+                    <option value="recientes">↕ Orden: actualizados hace poco</option>
+                </select>
+                <button type="button" id="btn-ver-mapa" class="btn-ver-mapa" aria-pressed="false" aria-controls="mapa-directorio">🗺️ Ver mapa</button>
+            </div>
+            <div id="mapa-directorio" class="mapa-directorio" hidden>
+                <p id="mapa-directorio-aviso" class="mapa-directorio__aviso" hidden></p>
+                <div id="mapa-directorio-lienzo" class="mapa-directorio__lienzo"></div>
+            </div>
             <div id="lista-servicios" class="grid-servicios">
                 <!-- Skeletons iniciales — se reemplazan al cargar Firebase -->
                 <div class="skeleton skeleton-card" aria-hidden="true"></div>
@@ -225,11 +243,71 @@
                         <input type="checkbox" id="presupuesto"> <label for="presupuesto" class="check-label">💡 Presupuesto sin cargo</label>
                     </div>
                     <div class="grupo-input description-group">
-                        <label for="descripcion">Descripción (Máx 400 caracteres) *</label>
-                        <textarea id="descripcion" rows="4" maxlength="400" required></textarea>
+                        <label for="descripcion">Descripción *</label>
+                        <textarea id="descripcion" rows="6" maxlength="1200" required aria-describedby="descripcion-ayuda"></textarea>
+                        <small id="descripcion-ayuda" class="ayuda-campo">Podés escribir **negrita**, hacer una lista empezando cada renglón con "-" y separar párrafos con una línea en blanco. <span id="descripcion-cuenta">0</span>/1200</small>
                     </div>
+
+                    <!-- ===== Ficha ampliada (opcional). La maneja formulario-ficha.js ===== -->
+                    <fieldset class="ficha-form" id="ficha-fotos" hidden>
+                        <legend>📷 Fotos</legend>
+                        <p class="ficha-form__ayuda">Tu logo o una foto tuya, y hasta 4 fotos de tus trabajos, productos o del local. Las achicamos solas para que carguen rápido.</p>
+                        <div class="ficha-fotos">
+                            <div class="ficha-fotos__logo">
+                                <span class="ficha-fotos__etiqueta">Logo o foto de perfil</span>
+                                <div id="vista-logo" class="ficha-fotos__vista ficha-fotos__vista--logo"></div>
+                                <label class="ficha-boton ficha-boton--chico">Elegir<input type="file" id="input-logo" accept="image/*" hidden></label>
+                            </div>
+                            <div class="ficha-fotos__galeria">
+                                <span class="ficha-fotos__etiqueta">Fotos (hasta 4)</span>
+                                <div id="vista-fotos" class="ficha-fotos__lista"></div>
+                                <label class="ficha-boton ficha-boton--chico" id="label-fotos">+ Agregar fotos<input type="file" id="input-fotos" accept="image/*" multiple hidden></label>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="ficha-form">
+                        <legend>🕒 Días y horarios de atención</legend>
+                        <p class="ficha-form__ayuda">Así tu ficha muestra si estás <strong>abierto ahora</strong>. Marcá los días que atendés; podés poner hasta 3 franjas por día (por ejemplo, mañana y tarde).</p>
+                        <div id="editor-horarios" class="editor-horarios"></div>
+                        <button type="button" id="btn-copiar-horario" class="ficha-boton ficha-boton--chico">Copiar el primer día marcado a lunes–viernes</button>
+                    </fieldset>
+
+                    <fieldset class="ficha-form">
+                        <legend>📍 Dirección y mapa</legend>
+                        <div class="grupo-input"><label for="direccion">Dirección del local o consultorio</label><input type="text" id="direccion" maxlength="120" placeholder="Ej: Av. San Martín 123" autocomplete="street-address"></div>
+                        <div class="ficha-form__botones">
+                            <button type="button" id="btn-buscar-mapa" class="ficha-boton ficha-boton--chico">🔎 Buscar en el mapa</button>
+                            <button type="button" id="btn-mi-ubicacion" class="ficha-boton ficha-boton--chico">📡 Estoy en el local: usar mi ubicación</button>
+                            <button type="button" id="btn-quitar-mapa" class="ficha-boton ficha-boton--chico ficha-boton--suave">Quitar del mapa</button>
+                        </div>
+                        <div id="selector-mapa" class="selector-mapa" aria-label="Mapa: tocá para marcar dónde estás"></div>
+                        <small id="mapa-ayuda" class="ayuda-campo" aria-live="polite">Tocá el mapa o arrastrá el marcador para ajustar el lugar. Si atendés solo a domicilio u online, dejalo vacío.</small>
+                    </fieldset>
+
+                    <fieldset class="ficha-form">
+                        <legend>💰 Envíos y medios de pago</legend>
+                        <div class="check-input"><input type="checkbox" id="delivery"> <label for="delivery" class="check-label">🛵 Hago envíos / delivery</label></div>
+                        <div id="opciones-pagos" class="ficha-form__pagos" role="group" aria-label="Medios de pago"></div>
+                    </fieldset>
+
+                    <fieldset class="ficha-form">
+                        <legend>📞 Más formas de contacto</legend>
+                        <div class="responsive-row">
+                            <div class="grupo-input flex-1"><label for="telefono">Teléfono fijo u otro celular</label><input type="tel" id="telefono" inputmode="tel" maxlength="20" placeholder="Ej: 351 498 7654"></div>
+                            <div class="grupo-input flex-1"><label for="email">Email</label><input type="email" id="email" maxlength="120" autocomplete="email"></div>
+                        </div>
+                        <div class="grupo-input"><label for="web">Sitio web</label><input type="url" id="web" maxlength="200" placeholder="https://..."></div>
+                        <div class="grupo-input"><label for="googleMaps">Tu ficha de Google Maps (para mostrar tus reseñas)</label><input type="url" id="googleMaps" maxlength="300" placeholder="https://maps.app.goo.gl/..." aria-describedby="gm-ayuda"><small id="gm-ayuda" class="ayuda-campo">En Google Maps buscá tu negocio → Compartir → Copiar vínculo, y pegalo acá.</small></div>
+                    </fieldset>
+
+                    <fieldset class="ficha-form">
+                        <legend>👁 Estado de tu ficha</legend>
+                        <label class="sr-only" for="estado">Estado</label>
+                        <select id="estado"></select>
+                    </fieldset>
                     <div class="form-actions">
-                        <button type="submit" id="btn-guardar" class="btn-whatsapp rounded-button flex-2">Guardar Servicio</button>
+                        <button type="submit" id="btn-guardar" class="btn-whatsapp rounded-button flex-2">Guardar ficha</button>
                         <button type="button" id="btn-cancelar" class="rounded-button btn-cancelar-form flex-1">Cancelar</button>
                     </div>
                 </form>
@@ -284,6 +362,9 @@
                 <button type="button" data-filtro-rapido="urgencias">🚨 Urgencias</button>
                 <button type="button" data-filtro-rapido="domicilio">🏠 A domicilio</button>
                 <button type="button" data-filtro-rapido="online">💻 Online</button>
+                <button type="button" data-filtro-rapido="abierto">🟢 Abierto ahora</button>
+                <button type="button" data-filtro-rapido="delivery">🛵 Delivery</button>
+                <button type="button" data-filtro-rapido="favoritos">❤️ Guardados</button>
             </div>
             <div class="bsheet-pestanas" role="tablist" aria-label="Tipo de rubro">
                 <button type="button" role="tab" data-grupo="servicios" aria-selected="true">🛠️ Servicios</button>
