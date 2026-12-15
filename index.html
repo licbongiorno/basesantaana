@@ -137,6 +137,7 @@
             <button class="filter-btn" data-filter="domicilio">🏠 A Domicilio</button>
             <button class="filter-btn" data-filter="abierto">🟢 Abierto ahora</button>
             <button class="filter-btn" data-filter="delivery">🛵 Delivery</button>
+            <button class="filter-btn" data-filter="tarjeta">💳 Tarjeta / MP</button>
             <button class="filter-btn" data-filter="favoritos">❤️ Guardados</button>
             <label class="sr-only" for="filtro-rubro">Filtrar por rubro</label>
             <select id="filtro-rubro" class="filter-select">
@@ -151,10 +152,11 @@
                 <p id="conteo-resultados" class="conteo-resultados" aria-live="polite"></p>
                 <label class="sr-only" for="orden">Ordenar</label>
                 <select id="orden" class="orden-select">
-                    <option value="">↕ Orden: recomendados</option>
+                    <option value="">↕ Orden: variado (cambia cada día)</option>
                     <option value="az">↕ Orden: A–Z</option>
                     <option value="abiertos">↕ Orden: abiertos primero</option>
                     <option value="cerca">↕ Orden: más cerca mío</option>
+                    <option value="nuevos">↕ Orden: recién sumados</option>
                     <option value="recientes">↕ Orden: actualizados hace poco</option>
                 </select>
                 <button type="button" id="btn-ver-mapa" class="btn-ver-mapa" aria-pressed="false" aria-controls="mapa-directorio">🗺️ Ver mapa</button>
@@ -365,6 +367,7 @@
                 <button type="button" data-filtro-rapido="online">💻 Online</button>
                 <button type="button" data-filtro-rapido="abierto">🟢 Abierto ahora</button>
                 <button type="button" data-filtro-rapido="delivery">🛵 Delivery</button>
+                <button type="button" data-filtro-rapido="tarjeta">💳 Tarjeta / MP</button>
                 <button type="button" data-filtro-rapido="favoritos">❤️ Guardados</button>
             </div>
             <div class="bsheet-pestanas" role="tablist" aria-label="Tipo de rubro">

@@ -138,4 +138,8 @@ await t('admin lee búsquedas', ok(getDocs(collection(jefa,'busquedas_sin_result
 await t('usuario común no lee avisos', no(getDocs(collection(beto,'reportes'))));
 await t('admin borra un aviso', ok(addDoc(collection(anon,'reportes'), { servicioId:'s3', motivo:'otro', fecha: serverTimestamp() }).catch(()=>{}).then(async () => { const l = await getDocs(collection(jefa,'reportes')); await deleteDoc(l.docs[0].ref); })));
 await t('admin borra un anuncio ajeno', ok(deleteDoc(doc(jefa,'servicios','s3'))));
+// Fecha de alta: solo la del servidor, solo al crear
+await t('crear con fechaAlta del servidor', ok(addDoc(collection(ana,'servicios'), { ...form('ana'), fechaAlta: serverTimestamp() })));
+await t('fechaAlta inventada falla', no(addDoc(collection(ana,'servicios'), { ...form('ana'), fechaAlta: new Date('2020-01-01') })));
+await t('no se puede agregar fechaAlta al editar', no(updateDoc(doc(ana,'servicios','s2'), { fechaAlta: serverTimestamp() })));
 console.log(r.join('\n')); await env.cleanup(); process.exit(r.some(x=>x.startsWith('FAIL'))?1:0);

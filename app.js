@@ -863,7 +863,9 @@ if(formServicio) {
             }
 
             try {
-                const ref = await guardar({ ...datos, ...extra });
+                // Al crear, la fecha de alta (para "recién sumados" y la etiqueta Nuevo)
+                const alta = documentoIdActual ? {} : { fechaAlta: serverTimestamp() };
+                const ref = await guardar({ ...datos, ...extra, ...alta });
                 quitarFichaPendiente(documentoIdActual || (ref && ref.id));
                 mostrarToast("✅ Ficha guardada con éxito");
             } catch (error) {
@@ -1379,7 +1381,7 @@ let filtroActivo = "";
 const CLAVE_COPIA = 'serviciosCopia';
 
 function guardarCopia(lista) {
-    const copia = lista.map(p => ({ ...p, ultimaActualizacion: p.ultimaActualizacion?.toMillis?.() ?? null }));
+    const copia = lista.map(p => ({ ...p, ultimaActualizacion: p.ultimaActualizacion?.toMillis?.() ?? null, fechaAlta: p.fechaAlta?.toMillis?.() ?? null }));
     guardarLocal(CLAVE_COPIA, JSON.stringify(copia));
 }
 
@@ -1388,8 +1390,8 @@ function leerCopia() {
         const lista = JSON.parse(leerLocal(CLAVE_COPIA));
         if (!Array.isArray(lista) || !lista.length) return null;
         return lista.map(p => {
-            const ms = p.ultimaActualizacion;
-            return { ...p, ultimaActualizacion: typeof ms === 'number' ? { toDate: () => new Date(ms) } : null };
+            const fecha = (ms) => typeof ms === 'number' ? { toDate: () => new Date(ms) } : null;
+            return { ...p, ultimaActualizacion: fecha(p.ultimaActualizacion), fechaAlta: fecha(p.fechaAlta) };
         });
     } catch (e) { return null; }
 }
@@ -1499,6 +1501,7 @@ async function cargarServicios() {
                     ${logoDe(data) ? `<img class="tarjeta-logo" src="${sanitize(logoDe(data))}" alt="" width="48" height="48" loading="lazy" decoding="async">` : ''}
                     <div class="categoria-tag">${sanitize(data.categoria)}</div>
                 </div>
+                ${esNuevo(data) ? '<span class="etiqueta-nuevo">🆕 Nuevo en la guía</span>' : ''}
                 <h2 class="titulo-con-margen">${sanitize(data.nombre)}${data.verificado === true ? '<span class="sello-verificado" role="img" aria-label="Perfil verificado" title="Perfil verificado">✔</span>' : ''}</h2>
                 ${data.horarios ? `<p class="ficha-abierto ficha-abierto--tarjeta" data-horarios="${sanitize(data.horarios)}" hidden></p>` : ''}
                 <p class="descripcion">${sanitize(String(data.descripcion || '').replace(/\*\*/g, ''))}</p>
@@ -1545,7 +1548,8 @@ async function cargarServicios() {
         }
         
         tarjetasDestacadas.forEach(tarjeta => fragmentoPrincipal.appendChild(tarjeta));
-        tarjetasNormales.forEach(tarjeta => fragmentoPrincipal.appendChild(tarjeta));
+        // El resto va en un orden al azar que cambia cada día: así nadie queda siempre último
+        mezclarDelDia(tarjetasNormales).forEach(tarjeta => fragmentoPrincipal.appendChild(tarjeta));
 
         listaServicios.innerHTML = ''; // limpia skeletons iniciales
         listaServicios.appendChild(fragmentoPrincipal);
@@ -1613,6 +1617,7 @@ function aplicarFiltros() {
         if (filtroActivo === 'abierto')   coincideFiltroRapido = estadoApertura(servicio.horarios)?.abierto === true;
         if (filtroActivo === 'delivery')  coincideFiltroRapido = servicio.delivery === true;
         if (filtroActivo === 'favoritos') coincideFiltroRapido = favoritosFiltro.has(servicio.id);
+        if (filtroActivo === 'tarjeta')   coincideFiltroRapido = Array.isArray(servicio.pagos) && servicio.pagos.some(m => ['mercadopago', 'debito', 'credito', 'cuentadni'].includes(m));
         
         if ((coincideTexto || terminosBusqueda.length === 0) && coincideFiltroRapido && coincideRubro) {
             tarjeta.classList.remove('hidden');
@@ -1630,6 +1635,8 @@ function aplicarFiltros() {
             const titulo = msjSinResultados.querySelector('.sin-resultados__titulo strong');
             if (titulo) titulo.textContent = filtroActivo === 'favoritos' && !textoBusqueda && !rubroActivo
                 ? 'Todavía no guardaste a nadie. Tocá el ❤️ de una ficha para tenerla a mano.'
+                : filtroActivo === 'tarjeta' && !textoBusqueda && !rubroActivo
+                ? 'Todavía nadie cargó que acepta Mercado Pago o tarjeta. Se suma desde 👤 Mi perfil → Envíos y pagos.'
                 : filtroActivo === 'abierto' && !textoBusqueda
                 ? 'No hay nadie abierto ahora con ese filtro (o todavía no cargaron sus horarios).'
                 : rubroActivo && !textoBusqueda
@@ -1830,18 +1837,38 @@ if (searchContainer && header) {
 // ORDENAR LA LISTA Y VISTA DE MAPA
 // ==========================================
 
+// Mezcla estable durante el día (todos ven el mismo orden hoy; mañana cambia)
+function mezclarDelDia(lista) {
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Cordoba' });
+    let semilla = [...hoy].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
+    const azar = () => { semilla = (semilla + 0x6D2B79F5) >>> 0; let x = semilla; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+    const r = [...lista];
+    for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
+    return r;
+}
+
+// Se sumó a la guía en los últimos 30 días
+function esNuevo(data) {
+    const f = data && data.fechaAlta;
+    const t = f && typeof f.toDate === 'function' ? +f.toDate() : 0;
+    return t > 0 && Date.now() - t < 30 * 864e5;
+}
+
 function ordenarTarjetas() {
     if (!listaServicios) return;
     const criterio = selectOrden ? selectOrden.value : '';
     const dato = (t) => EstadoDirectorio.getServicio(t.dataset.id) || {};
     const original = (a, b) => (+a.dataset.orden || 0) - (+b.dataset.orden || 0);
     const abierto = (t) => estadoApertura(dato(t).horarios)?.abierto === true;
-    const fecha = (t) => { const u = dato(t).ultimaActualizacion; return u && typeof u.toDate === 'function' ? +u.toDate() || 0 : 0; };
+    const ms = (u) => u && typeof u.toDate === 'function' ? +u.toDate() || 0 : 0;
+    const fecha = (t) => ms(dato(t).ultimaActualizacion);
+    const alta = (t) => ms(dato(t).fechaAlta);
     const distancia = (t) => ubicacionMia && tieneUbicacion(dato(t)) ? distanciaKm(ubicacionMia, dato(t)) : Infinity;
     const criterios = {
         az: (a, b) => String(dato(a).nombre || '').localeCompare(String(dato(b).nombre || ''), 'es'),
         abiertos: (a, b) => abierto(b) - abierto(a) || original(a, b),
         cerca: (a, b) => distancia(a) - distancia(b) || original(a, b),
+        nuevos: (a, b) => alta(b) - alta(a) || fecha(b) - fecha(a),
         recientes: (a, b) => fecha(b) - fecha(a),
     };
     [...listaServicios.querySelectorAll('.tarjeta-servicio[data-id]')]
