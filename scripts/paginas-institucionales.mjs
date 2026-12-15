@@ -10,10 +10,12 @@ const ACTUALIZADO = 'diciembre de 2026';
 
 // Enlaces entre estas páginas (también van al pie de la portada)
 export const PAGINAS_INSTITUCIONALES = [
+    ['/info-util', 'Info útil del barrio'],
     ['/sobre', 'Sobre la guía'],
     ['/sumate', 'Sumate gratis'],
     ['/preguntas-frecuentes', 'Preguntas frecuentes'],
     ['/privacidad', 'Privacidad y términos'],
+    ['/informe', 'La guía en números'],
 ];
 
 export function navInstitucional(actual = '') {
@@ -35,6 +37,7 @@ export function paginaSobre({ lugar, cantidad, rubros, conexiones }) {
                 <div><strong>${rubros}</strong><span>rubros</span></div>
                 <div><strong>${conexiones}</strong><span>conexiones en la red</span></div>
             </div>
+            <p><a href="/informe">Ver el informe completo de la guía en números →</a></p>
             <h2>Qué es</h2>
             <p>Santa Ana Guía junta en un solo lugar a los oficios, profesionales, comercios y emprendimientos del barrio. Buscás lo que necesitás, ves sus datos y le escribís directo por WhatsApp: <strong>sin intermediarios y sin comisiones</strong>.</p>
             <h2>Por qué</h2>

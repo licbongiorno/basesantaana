@@ -243,6 +243,33 @@ service cloud.firestore {
     }
 
     // ==========================================
+    // INFO ÚTIL DEL BARRIO (/info-util): teléfonos y datos del barrio.
+    // Cualquiera la ve; solo un administrador la carga, edita o borra.
+    // ==========================================
+    match /info_util/{id} {
+      allow read: if true;
+
+      function infoValida() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['nombre', 'categoria', 'actualizado'])
+            && d.keys().hasOnly(['nombre', 'categoria', 'telefono', 'whatsapp', 'direccion', 'detalle', 'enlace', 'orden', 'actualizado'])
+            && d.nombre is string && d.nombre.size() >= 2 && d.nombre.size() <= 80
+            && d.categoria in ['emergencias', 'salud', 'municipio', 'servicios', 'seguridad', 'educacion', 'transporte', 'otros']
+            && (!('telefono' in d) || (d.telefono is string && d.telefono.matches('^[0-9 ()+-]{0,30}$')))
+            && (!('whatsapp' in d) || (d.whatsapp is string && d.whatsapp.matches('^([0-9]{8,15})?$')))
+            && (!('direccion' in d) || (d.direccion is string && d.direccion.size() <= 120))
+            && (!('detalle' in d) || (d.detalle is string && d.detalle.size() <= 300))
+            && (!('enlace' in d) || (d.enlace is string && d.enlace.size() <= 300
+                && (d.enlace == '' || d.enlace.matches('^(https?://)?[^ ]+[.][^ ]+$'))))
+            && (!('orden' in d) || (d.orden is int && d.orden >= 0 && d.orden <= 999))
+            && d.actualizado == request.time;
+      }
+
+      allow create, update: if esAdmin() && infoValida();
+      allow delete: if esAdmin();
+    }
+
+    // ==========================================
     // BÚSQUEDAS SIN RESULTADO (qué rubros faltan)
     // Cualquiera puede agregar; solo el administrador las lee o borra.
     // ==========================================

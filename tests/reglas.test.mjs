@@ -189,4 +189,18 @@ await t('foto: no se edita', no(setDoc(doc(ana,'fotos','abc12345-x.webp'), foto(
 await t('foto: otro no la borra', no(deleteDoc(doc(beto,'fotos','abc12345-x.webp'))));
 await t('foto: la dueña la borra', ok(deleteDoc(doc(ana,'fotos','abc12345-x.webp'))));
 await t('foto: admin borra una ajena', ok(deleteDoc(doc(jefa,'fotos','abc12345-z.jpg'))));
+// Info útil del barrio: todos leen, solo la administración escribe
+const info = (extra = {}) => ({ nombre: 'Dispensario municipal', categoria: 'salud', telefono: '03547 49-1234', actualizado: serverTimestamp(), ...extra });
+await t('info: admin carga un dato', ok(setDoc(doc(jefa,'info_util','i1'), info({ whatsapp: '3511234567', enlace: 'https://ejemplo.com.ar', orden: 2 }))));
+await t('info: anónimo la lee', ok(getDocs(collection(anon,'info_util'))));
+await t('info: vecino no carga', no(setDoc(doc(ana,'info_util','i2'), info())));
+await t('info: anónimo no carga', no(setDoc(doc(anon,'info_util','i2'), info())));
+await t('info: vecino no edita', no(updateDoc(doc(ana,'info_util','i1'), { nombre: 'Otro', actualizado: serverTimestamp() })));
+await t('info: categoría inventada', no(setDoc(doc(jefa,'info_util','i3'), info({ categoria: 'publicidad' }))));
+await t('info: teléfono con letras', no(setDoc(doc(jefa,'info_util','i3'), info({ telefono: 'llamá ya' }))));
+await t('info: campo extra', no(setDoc(doc(jefa,'info_util','i3'), info({ destacado: true }))));
+await t('info: fecha falsa', no(setDoc(doc(jefa,'info_util','i3'), info({ actualizado: new Date(2000,1,1) }))));
+await t('info: admin edita', ok(updateDoc(doc(jefa,'info_util','i1'), { detalle: 'Lunes a viernes de 8 a 14', actualizado: serverTimestamp() })));
+await t('info: vecino no borra', no(deleteDoc(doc(ana,'info_util','i1'))));
+await t('info: admin borra', ok(deleteDoc(doc(jefa,'info_util','i1'))));
 console.log(r.join('\n')); await env.cleanup(); process.exit(r.some(x=>x.startsWith('FAIL'))?1:0);

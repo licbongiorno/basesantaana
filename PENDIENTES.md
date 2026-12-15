@@ -25,6 +25,15 @@ portada, pero su página propia (la que encuentra Google) recién se crea con el
    **New repository secret** → nombre `VERCEL_DEPLOY_HOOK` → pegá la URL → Guardar.
 3. GitHub → pestaña **Actions** → "Actualizar páginas del sitio" → **Run workflow** para probarlo.
 
+## Nuevo: Info útil del barrio e informe en números
+
+- **/info-util**: los números de emergencia (911, 100, 107, 103, 144, 102, 141) ya aparecen solos.
+  El resto (Municipalidad, dispensario, farmacias de turno, escuelas, transporte, servicios) se carga
+  desde **/admin → Info útil del barrio** y se ve al instante. Cargá solo datos confirmados.
+  Funciona apenas las reglas nuevas se publiquen (se publican solas al pasar los cambios a `main`).
+- **/informe**: "Santa Ana Guía en números". Se actualiza solo con cada publicación (y cada día,
+  cuando esté el `VERCEL_DEPLOY_HOOK`). Tiene un botón para imprimir o guardar en PDF y llevarlo a la reunión.
+
 ## Recomendado antes de presentar en la Municipalidad
 
 - **Dominio propio** (por ejemplo `santaanaguia.com.ar`, se registra por año en NIC Argentina):
