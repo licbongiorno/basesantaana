@@ -4,31 +4,61 @@
 // (scripts/generar-sitio.mjs), así todo agrupa y enlaza igual.
 // ==========================================
 
-// Rubros que ofrece el formulario (en este orden). "Otros" siempre al final.
-export const RUBROS = [
-    'Albañilería y Construcción',
-    'Belleza y Cuidado Personal',
-    'Carpintería',
-    'Clases Particulares',
-    'Cuidado de Personas',
-    'Electricidad',
-    'Eventos y Fiestas',
-    'Fletes y Mudanzas',
-    'Gastronomía',
-    'Herrería',
-    'Jardinería y Poda',
-    'Limpieza',
-    'Mascotas y Veterinaria',
-    'Mecánica y Talleres',
-    'Plomería y Gas',
-    'Refrigeración (Aires/Heladeras)',
-    'Salud Mental y Psicología',
-    'Salud y Bienestar',
-    'Servicios Profesionales',
-    'Tecnología y PC',
-    'Transporte (Taxis/Remis)',
-    'Otros',
+// Rubros en dos grupos: quienes ofrecen un servicio y los locales o
+// comercios del barrio (venden productos). Cada uno con su ícono para el
+// menú de rubros. "Otros" siempre al final, fuera de los grupos.
+export const GRUPOS_RUBROS = [
+    {
+        id: 'servicios', titulo: 'Servicios', icono: '🛠️',
+        rubros: [
+            ['Albañilería y Construcción', '🧱'],
+            ['Belleza y Cuidado Personal', '💇'],
+            ['Carpintería', '🪚'],
+            ['Clases Particulares', '📚'],
+            ['Cuidado de Personas', '🤝'],
+            ['Electricidad', '⚡'],
+            ['Eventos y Fiestas', '🎉'],
+            ['Fletes y Mudanzas', '🚚'],
+            ['Herrería', '⚒️'],
+            ['Jardinería y Poda', '🌿'],
+            ['Limpieza', '🧽'],
+            ['Mascotas y Veterinaria', '🐾'],
+            ['Mecánica y Talleres', '🚗'],
+            ['Plomería y Gas', '🔧'],
+            ['Refrigeración (Aires/Heladeras)', '❄️'],
+            ['Salud Mental y Psicología', '🧠'],
+            ['Salud y Bienestar', '🩺'],
+            ['Servicios Profesionales', '💼'],
+            ['Tecnología y PC', '💻'],
+            ['Transporte (Taxis/Remis)', '🚕'],
+        ],
+    },
+    {
+        id: 'locales', titulo: 'Locales y comercios', icono: '🏪',
+        rubros: [
+            ['Almacén y Despensa', '🛒'],
+            ['Carnicería y Pollería', '🥩'],
+            ['Verdulería', '🥬'],
+            ['Panadería y Confitería', '🥖'],
+            ['Pizzería y Rotisería', '🍕'],
+            ['Gastronomía', '🍽️'],
+            ['Kiosco y Bebidas', '🥤'],
+            ['Ferretería y Corralón', '🔩'],
+            ['Farmacia y Perfumería', '💊'],
+            ['Ropa y Calzado', '👕'],
+            ['Librería y Regalería', '🎁'],
+            ['Forrajería y Pet Shop', '🦴'],
+            ['Vivero', '🪴'],
+            ['Emprendimientos y Productos Caseros', '🫙'],
+        ],
+    },
 ];
+
+// Lista plana (formulario, filtros, páginas): servicios, locales y "Otros"
+export const RUBROS = [...GRUPOS_RUBROS.flatMap(g => g.rubros.map(([r]) => r)), 'Otros'];
+
+const ICONOS = new Map(GRUPOS_RUBROS.flatMap(g => g.rubros));
+export const iconoRubro = (rubro) => ICONOS.get(rubro) || '📌';
 
 // Nombres de rubros de versiones anteriores del formulario → rubro actual.
 // Los datos guardados no se modifican: se agrupan al mostrarlos, y cuando el
@@ -40,6 +70,19 @@ const EQUIVALENCIAS = {
     'Servicio Doméstico y Limpieza': 'Limpieza',
     'Salud y Médicos': 'Salud y Bienestar',
     'Electricidad y Refrigeración': 'Electricidad',
+    // Nombres cortos o parecidos de locales
+    'Almacén': 'Almacén y Despensa',
+    'Despensa': 'Almacén y Despensa',
+    'Carnicería': 'Carnicería y Pollería',
+    'Pollería': 'Carnicería y Pollería',
+    'Panadería': 'Panadería y Confitería',
+    'Pizzería': 'Pizzería y Rotisería',
+    'Rotisería': 'Pizzería y Rotisería',
+    'Kiosco': 'Kiosco y Bebidas',
+    'Ferretería': 'Ferretería y Corralón',
+    'Farmacia': 'Farmacia y Perfumería',
+    'Forrajería': 'Forrajería y Pet Shop',
+    'Emprendimientos': 'Emprendimientos y Productos Caseros',
 };
 
 const normalizar = (texto) => String(texto || '')
@@ -76,10 +119,10 @@ export const urlProfesional = (id, nombre) => `/profesional/${slugify(nombre, 50
 export function enlaceInvitacion(queHace, { yaHay = false } = {}) {
     const que = String(queHace || '').trim();
     const texto = que && yaHay
-        ? `¡Hola! En Santa Ana Guía, la guía de servicios de Villa Parque Santa Ana, los vecinos buscan "${que.toLowerCase()}". Si trabajás en eso, sumate gratis en 2 minutos y que te encuentren: https://basesantaana.vercel.app/?publicar=1`
+        ? `¡Hola! En Santa Ana Guía, la guía de servicios y comercios de Villa Parque Santa Ana, los vecinos buscan "${que.toLowerCase()}". Si trabajás en eso o tenés un local, sumate gratis en 2 minutos y que te encuentren: https://basesantaana.vercel.app/?publicar=1`
         : que
-        ? `¡Hola! En Santa Ana Guía, la guía de servicios de Villa Parque Santa Ana, los vecinos están buscando "${que.toLowerCase()}" y todavía no hay nadie. ¿Lo hacés vos o conocés a alguien? Publicar es gratis y lleva 2 minutos: https://basesantaana.vercel.app/?publicar=1`
-        : `¡Hola! ¿Ofrecés algún servicio en Villa Parque Santa Ana? Sumate gratis a Santa Ana Guía, la guía de servicios del barrio, en 2 minutos: https://basesantaana.vercel.app/?publicar=1`;
+        ? `¡Hola! En Santa Ana Guía, la guía de servicios y comercios de Villa Parque Santa Ana, los vecinos están buscando "${que.toLowerCase()}" y todavía no hay nadie. ¿Lo hacés vos o conocés a alguien? Publicar es gratis y lleva 2 minutos: https://basesantaana.vercel.app/?publicar=1`
+        : `¡Hola! ¿Tenés un local o ofrecés algún servicio en Villa Parque Santa Ana? Sumate gratis a Santa Ana Guía, la guía de servicios y comercios del barrio, en 2 minutos: https://basesantaana.vercel.app/?publicar=1`;
     return `https://wa.me/?text=${encodeURIComponent(texto)}`;
 }
 

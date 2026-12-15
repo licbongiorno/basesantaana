@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
-    <meta name="description" content="Guía de profesionales y oficios en Villa Parque Santa Ana. Buscá plomeros, electricistas y servicios locales con contacto directo por WhatsApp.">
+    <meta name="description" content="Guía de profesionales, oficios y comercios en Villa Parque Santa Ana. Buscá plomeros, electricistas, pizzerías, almacenes y más con contacto directo por WhatsApp.">
     <meta name="keywords" content="Santa Ana Guía, Profesionales Santa Ana, Villa Parque Santa Ana, Córdoba, Plomeros, Electricistas, Psicólogos">
     
     <meta name="google-site-verification" content="N97TKNZ8G7J_BsIUTDLkNrQrRglSn8sE67_heHH0I4k" />
@@ -128,7 +128,7 @@
         
         <div class="search-container" role="search">
             <span class="search-icon">🔍</span>
-            <input type="text" id="buscador" placeholder="¿Qué servicio necesitás? (ej: plomero)" aria-label="Buscar servicio">
+            <input type="text" id="buscador" placeholder="¿Qué buscás? (ej: plomero, pizzería)" aria-label="Buscar servicio o comercio">
         </div>
 
         <div class="quick-filters" role="group" aria-label="Filtros rápidos">
@@ -200,7 +200,7 @@
                 <h3 id="titulo-formulario" class="titulo-formulario">Nuevo Servicio</h3>
                 <form id="form-servicio">
                     <div class="responsive-row">
-                        <div class="grupo-input flex-1"><label for="nombre">Nombre / Empresa *</label><input type="text" id="nombre" maxlength="80" required></div>
+                        <div class="grupo-input flex-1"><label for="nombre">Nombre / Local / Empresa *</label><input type="text" id="nombre" maxlength="80" required></div>
                         <div class="grupo-input flex-1"><label for="categoria">Categoría *</label>
                             <select id="categoria" required>
                                 <option value="">Seleccionar...</option>
@@ -208,7 +208,7 @@
                             </select>
                         </div>
                     </div>
-                    <div class="grupo-input"><label for="ubicacion">Ubicación / Modalidad *</label><input type="text" id="ubicacion" maxlength="120" required placeholder="Ej: A domicilio, Consultorio..."></div>
+                    <div class="grupo-input"><label for="ubicacion">Ubicación / Modalidad *</label><input type="text" id="ubicacion" maxlength="120" required placeholder="Ej: A domicilio, Consultorio, Local en Av. San Martín 123..."></div>
                     <div class="responsive-row">
                         <div class="grupo-input flex-1"><label for="horario">Días y horarios</label><input type="text" id="horario" maxlength="80" placeholder="Ej: Lunes a sábado de 8 a 18"></div>
                         <div class="grupo-input flex-1"><label for="zona">Zona de trabajo</label><input type="text" id="zona" maxlength="120" placeholder="Ej: Santa Ana, Malagueño y alrededores"></div>
@@ -258,6 +258,40 @@
                 <button id="confirm-cancel" class="rounded-button btn-confirm btn-confirm--cancelar">Cancelar</button>
                 <button id="confirm-ok" class="rounded-button btn-confirm btn-confirm--ok">Confirmar</button>
             </div>
+        </div>
+    </div>
+
+    <!-- ===================== MENÚ INFERIOR (solo celulares) =====================
+         Inicio · Buscar · [Rubros] · Publicar · Perfil. El botón central abre una
+         hoja con los rubros de servicios y de locales (la completa app.js). -->
+    <nav id="bnav" class="bnav" aria-label="Menú principal">
+        <button type="button" data-bnav="inicio" class="activo"><span class="bnav-ico" aria-hidden="true">🏠</span><span>Inicio</span></button>
+        <button type="button" data-bnav="buscar"><span class="bnav-ico" aria-hidden="true">🔍</span><span>Buscar</span></button>
+        <button type="button" data-bnav="rubros" class="bnav-centro" aria-haspopup="dialog" aria-controls="bsheet" aria-expanded="false"><span class="bnav-circulo" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span><span>Rubros</span></button>
+        <button type="button" data-bnav="publicar"><span class="bnav-ico" aria-hidden="true">➕</span><span>Publicar</span></button>
+        <button type="button" data-bnav="perfil"><span class="bnav-ico" aria-hidden="true">👤</span><span>Perfil</span></button>
+    </nav>
+
+    <div id="bsheet" class="bsheet" hidden>
+        <div class="bsheet-fondo" data-cerrar></div>
+        <div class="bsheet-panel" role="dialog" aria-modal="true" aria-labelledby="bsheet-titulo">
+            <div class="bsheet-asa" aria-hidden="true"></div>
+            <div class="bsheet-cab">
+                <strong id="bsheet-titulo">¿Qué necesitás?</strong>
+                <button type="button" class="bsheet-x" data-cerrar aria-label="Cerrar menú">✕</button>
+            </div>
+            <div class="bsheet-acciones">
+                <button type="button" data-filtro-rapido="urgencias">🚨 Urgencias</button>
+                <button type="button" data-filtro-rapido="domicilio">🏠 A domicilio</button>
+                <button type="button" data-filtro-rapido="online">💻 Online</button>
+            </div>
+            <div class="bsheet-pestanas" role="tablist" aria-label="Tipo de rubro">
+                <button type="button" role="tab" data-grupo="servicios" aria-selected="true">🛠️ Servicios</button>
+                <button type="button" role="tab" data-grupo="locales" aria-selected="false">🏪 Locales y comercios</button>
+            </div>
+            <div id="bsheet-grid" class="bsheet-grid" role="tabpanel"></div>
+            <button type="button" class="bsheet-todos" data-rubro="">📋 Ver todos</button>
+            <a class="bsheet-sumar" href="https://wa.me/5493516575261?text=Hola,%20tengo%20una%20sugerencia%20para%20el%20directorio" target="_blank" rel="noopener noreferrer">💡 ¿Falta un rubro? Sugerilo</a>
         </div>
     </div>
 
