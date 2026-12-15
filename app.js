@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { RUBROS, rubroCanonico, urlRubro, urlProfesional, enlaceInvitacion } from "./rubros.js";
+import { RUBROS, GRUPOS_RUBROS, iconoRubro, rubroCanonico, urlRubro, urlProfesional, enlaceInvitacion } from "./rubros.js";
 // Firestore "lite": un tercio del tamaño de la versión completa. No trae caché
 // offline propia; la reemplaza la copia de la lista que se guarda en este navegador.
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
@@ -9,45 +9,33 @@ import { yaRecomendo, alternarRecomendacion, pintarBoton } from "./recomendar.js
 import { activarAppCheck } from "./appcheck.js";
 
 // ==========================================
-// SPLASH SCREEN — fade-out a los 2.5s
+// INTRO — el arcoíris arma la red del barrio (ver style.css).
+// Qué versión se muestra lo decide el script que está junto a la intro en
+// index.html; acá solo se cierra: cuando cargó el directorio y la red terminó
+// de armarse, al tocar "Saltar intro", o como máximo poco después.
 // ==========================================
 (function initSplash() {
     const splash = document.getElementById('splash-screen');
     if (!splash) return;
 
     const quitar = () => splash.remove();
-
-    // Se muestra en la primera visita del día (o de la sesión, si el navegador
-    // no guarda datos). Con un perfil compartido se va directo al perfil.
-    const hoy = new Date().toLocaleDateString('en-CA');
-    let yaVisto = false;
-    try { yaVisto = sessionStorage.getItem('splashVisto') === '1' || localStorage.getItem('splashDia') === hoy; } catch (e) {}
-    if (yaVisto || new URLSearchParams(window.location.search).has('id')) {
-        quitar();
-        return;
-    }
-    try { sessionStorage.setItem('splashVisto', '1'); localStorage.setItem('splashDia', hoy); } catch (e) {}
-
-    const inicio = Date.now();
-    // Mínimo: lo que tarda la animación del logo en completarse (ver style.css)
-    const animacionReducida = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const MIN_MS = animacionReducida ? 500 : 1300, MAX_MS = 2800;
+    const MIN_MS = Number(splash.dataset.minimo) || 1200;
+    const MAX_MS = MIN_MS + 1500; // si el directorio tarda, no esperar de más
     let ocultado = false;
 
     const ocultar = () => {
         if (ocultado) return;
         ocultado = true;
         splash.classList.add('fade-out');
-        // Quitar del DOM tras la transición para no bloquear nada
         splash.addEventListener('transitionend', quitar, { once: true });
         setTimeout(quitar, 1000); // por si transitionend no se dispara
     };
 
-    // Se oculta cuando el directorio terminó de cargar, respetando un mínimo visible
+    splash.querySelector('.splash-saltar')?.addEventListener('click', ocultar);
     window.addEventListener('directorio:listo', () => {
-        setTimeout(ocultar, Math.max(0, MIN_MS - (Date.now() - inicio)));
+        setTimeout(ocultar, Math.max(0, MIN_MS - performance.now()));
     }, { once: true });
-    setTimeout(ocultar, MAX_MS);
+    setTimeout(ocultar, Math.max(0, MAX_MS - performance.now()));
 })();
 
 const firebaseConfig = {
@@ -250,7 +238,14 @@ function formatearWhatsapp(numero) {
 (function poblarRubrosFormulario() {
     const select = document.getElementById('categoria');
     if (!select) return;
-    RUBROS.forEach(r => select.appendChild(new Option(r, r)));
+    // Agrupados: servicios por un lado, locales y comercios por otro
+    GRUPOS_RUBROS.forEach(g => {
+        const grupo = document.createElement('optgroup');
+        grupo.label = g.titulo;
+        g.rubros.forEach(([r]) => grupo.appendChild(new Option(r, r)));
+        select.appendChild(grupo);
+    });
+    select.appendChild(new Option('Otros', 'Otros'));
 })();
 
 // Muestra debajo del campo a qué número van a escribir (o qué corregir)
@@ -1302,9 +1297,9 @@ async function cargarServicios() {
                     <span class="cta-icono">🚀</span>
                     <h2 class="cta-titulo">Conseguí clientes hoy mismo</h2>
                     <p class="cta-texto">
-                        Publicá gratis en 2 minutos. Plomeros, electricistas, docentes... ¡Sumá ingresos desde hoy!
+                        Publicá gratis en 2 minutos. Oficios, profesionales, locales y emprendimientos del barrio. ¡Sumá clientes desde hoy!
                     </p>
-                    <button class="btn-whatsapp rounded-button pulse-subtle btn-cta-publicar">Publicar mi servicio Gratis</button>
+                    <button class="btn-whatsapp rounded-button pulse-subtle btn-cta-publicar">Publicar gratis</button>
                 </div>
             </article>
         `;
@@ -1483,6 +1478,11 @@ function aplicarFiltros() {
     if (msjSinResultados) {
         if (tarjetasVisibles === 0 && tarjetas.length > 0) { 
             msjSinResultados.classList.remove('hidden');
+            // Con un rubro elegido y sin texto, el mensaje nombra el rubro
+            const titulo = msjSinResultados.querySelector('.sin-resultados__titulo strong');
+            if (titulo) titulo.textContent = rubroActivo && !textoBusqueda
+                ? `¡Todavía no hay nadie de ${rubroActivo.toLowerCase()} en la guía!`
+                : '¡Ups! No hay nadie registrado con esa búsqueda todavía.';
             // Invitación con lo que se buscó (o el rubro elegido)
             const btnInvitar = document.getElementById('btn-invitar');
             if (btnInvitar) btnInvitar.href = enlaceInvitacion((buscador && buscador.value.trim()) || rubroActivo);
@@ -1512,15 +1512,41 @@ function aplicarFiltros() {
 let rubroActivo = "";
 let timeoutRegistroBusqueda;
 
+let conteoRubros = {};
+
 function poblarFiltroRubro(servicios) {
     const select = document.getElementById('filtro-rubro');
-    if (!select) return;
     const conteo = {};
     servicios.forEach(s => { if (s.categoria) conteo[s.categoria] = (conteo[s.categoria] || 0) + 1; });
-    const rubros = RUBROS.filter(r => conteo[r]);
+    conteoRubros = conteo;
+    pintarHojaRubros();
+    if (!select) return;
     select.innerHTML = '';
     select.appendChild(new Option(`📋 Todos los rubros (${servicios.length})`, ''));
-    rubros.forEach(r => select.appendChild(new Option(`${r} (${conteo[r]})`, r)));
+    // Solo los rubros que tienen a alguien, agrupados en servicios y locales
+    GRUPOS_RUBROS.forEach(g => {
+        const conDatos = g.rubros.filter(([r]) => conteo[r]);
+        if (!conDatos.length) return;
+        const grupo = document.createElement('optgroup');
+        grupo.label = g.titulo;
+        conDatos.forEach(([r]) => grupo.appendChild(new Option(`${r} (${conteo[r]})`, r)));
+        select.appendChild(grupo);
+    });
+    if (conteo['Otros']) select.appendChild(new Option(`Otros (${conteo['Otros']})`, 'Otros'));
+}
+
+// Elige un rubro desde cualquier lado (select de arriba o menú de abajo).
+// Si el rubro todavía no tiene a nadie, igual se puede elegir: aparece
+// el mensaje para invitar a alguien de ese rubro por WhatsApp.
+function elegirRubro(rubro) {
+    const select = document.getElementById('filtro-rubro');
+    if (select && rubro && ![...select.options].some(o => o.value === rubro)) {
+        select.appendChild(new Option(`${rubro} (0)`, rubro));
+    }
+    if (select) { select.value = rubro; select.classList.toggle('active', !!rubro); }
+    rubroActivo = rubro;
+    aplicarFiltros();
+    pintarHojaRubros();
 }
 
 function restaurarFiltrosDesdeURL(params) {
@@ -1534,7 +1560,11 @@ function restaurarFiltrosDesdeURL(params) {
 
     const select = document.getElementById('filtro-rubro');
     const rubro = params.get('rubro') ? rubroCanonico(params.get('rubro')) : '';
-    if (select && rubro && [...select.options].some(o => o.value === rubro)) {
+    // Un rubro de la lista se acepta aunque nadie lo tenga todavía (así se
+    // puede compartir el enlace para invitar); uno desconocido se ignora.
+    const existe = select && [...select.options].some(o => o.value === rubro);
+    if (select && rubro && (existe || rubro !== 'Otros')) {
+        if (!existe) select.appendChild(new Option(`${rubro} (0)`, rubro));
         select.value = rubro; rubroActivo = rubro; select.classList.add('active');
     }
 
@@ -1543,11 +1573,7 @@ function restaurarFiltrosDesdeURL(params) {
 
 const selectRubro = document.getElementById('filtro-rubro');
 if (selectRubro) {
-    selectRubro.addEventListener('change', () => {
-        rubroActivo = selectRubro.value;
-        selectRubro.classList.toggle('active', !!rubroActivo);
-        aplicarFiltros();
-    });
+    selectRubro.addEventListener('change', () => elegirRubro(selectRubro.value));
 }
 
 // Registra (una vez por sesión y término) lo que la gente busca y no encuentra,
@@ -1580,6 +1606,7 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
             filtroActivo = btn.dataset.filter;
         }
         aplicarFiltros();
+        pintarHojaRubros();
     });
 });
 
@@ -1598,6 +1625,108 @@ if (searchContainer && header) {
             document.body.classList.remove('has-sticky-search');
         }
     });
+}
+
+// ==========================================
+// MENÚ INFERIOR (celulares) Y HOJA DE RUBROS
+// ==========================================
+const bnav = document.getElementById('bnav');
+const bsheet = document.getElementById('bsheet');
+let grupoHoja = 'servicios';
+
+function pintarHojaRubros() {
+    const grid = document.getElementById('bsheet-grid');
+    if (!grid) return;
+    const grupo = GRUPOS_RUBROS.find(g => g.id === grupoHoja) || GRUPOS_RUBROS[0];
+    grid.innerHTML = grupo.rubros.map(([r]) => {
+        const n = conteoRubros[r] || 0;
+        return `<button type="button" class="bsheet-item${n ? '' : ' bsheet-item--vacio'}${r === rubroActivo ? ' activo' : ''}" data-rubro="${sanitize(r)}" aria-label="${sanitize(r)}: ${n === 1 ? '1 publicado' : `${n} publicados`}">
+            <span class="bsheet-ico" aria-hidden="true">${iconoRubro(r)}${n ? `<span class="bsheet-num">${n}</span>` : ''}</span>
+            <span>${sanitize(r)}</span>
+        </button>`;
+    }).join('');
+    document.querySelectorAll('.bsheet-pestanas [data-grupo]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.grupo === grupo.id)));
+    document.querySelectorAll('.bsheet-acciones [data-filtro-rapido]').forEach(b => b.classList.toggle('activo', b.dataset.filtroRapido === filtroActivo));
+}
+
+function marcarBnav(cual) {
+    if (!bnav) return;
+    bnav.querySelectorAll('[data-bnav]').forEach(b => {
+        if (b.dataset.bnav !== 'rubros') b.classList.toggle('activo', b.dataset.bnav === cual);
+    });
+}
+
+function abrirHoja() {
+    if (!bsheet) return;
+    // Abre en la pestaña del rubro elegido (si es un local, en "Locales")
+    const g = GRUPOS_RUBROS.find(g => g.rubros.some(([r]) => r === rubroActivo));
+    if (g) grupoHoja = g.id;
+    pintarHojaRubros();
+    bsheet.hidden = false;
+    document.body.classList.add('bsheet-on');
+    bnav.querySelector('[data-bnav="rubros"]').setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => requestAnimationFrame(() => bsheet.classList.add('abierta')));
+    bsheet.querySelector('.bsheet-x')?.focus();
+}
+
+function cerrarHoja() {
+    if (!bsheet || bsheet.hidden) return;
+    bsheet.classList.remove('abierta');
+    document.body.classList.remove('bsheet-on');
+    bnav.querySelector('[data-bnav="rubros"]').setAttribute('aria-expanded', 'false');
+    setTimeout(() => { bsheet.hidden = true; }, 280);
+}
+
+function volverAlDirectorio() {
+    if (vistaPanel && !vistaPanel.classList.contains('hidden')) btnVolverDirectorio?.click();
+}
+
+if (bnav && bsheet) {
+    document.body.classList.add('con-bnav');
+
+    bnav.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-bnav]');
+        if (!b) return;
+        const accion = b.dataset.bnav;
+        if (accion === 'rubros') { bsheet.hidden ? abrirHoja() : cerrarHoja(); return; }
+        cerrarHoja();
+        if (accion === 'inicio') {
+            volverAlDirectorio();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (accion === 'buscar') {
+            volverAlDirectorio();
+            const input = document.getElementById('buscador');
+            if (input) { input.scrollIntoView({ block: 'center', behavior: 'smooth' }); input.focus({ preventScroll: true }); }
+        } else if (accion === 'publicar' || accion === 'perfil') {
+            abrirPanelGestion();
+        }
+        marcarBnav(accion === 'publicar' ? 'publicar' : accion === 'perfil' ? 'perfil' : 'inicio');
+    });
+
+    bsheet.addEventListener('click', (e) => {
+        if (e.target.closest('[data-cerrar]')) { cerrarHoja(); return; }
+        const pestana = e.target.closest('[data-grupo]');
+        if (pestana) { grupoHoja = pestana.dataset.grupo; pintarHojaRubros(); return; }
+        const rapido = e.target.closest('[data-filtro-rapido]');
+        if (rapido) {
+            document.querySelector(`.filter-btn[data-filter="${CSS.escape(rapido.dataset.filtroRapido)}"]`)?.click();
+            pintarHojaRubros();
+            return;
+        }
+        const item = e.target.closest('[data-rubro]');
+        if (item) {
+            volverAlDirectorio();
+            elegirRubro(item.dataset.rubro);
+            cerrarHoja();
+            marcarBnav('inicio');
+            document.getElementById('lista-servicios')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        if (e.target.closest('.bsheet-sumar')) cerrarHoja();
+    });
+
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !bsheet.hidden) cerrarHoja(); });
+    btnVolverDirectorio?.addEventListener('click', () => marcarBnav('inicio'));
+    btnNavPanel?.addEventListener('click', () => marcarBnav('perfil'));
 }
 
 cargarServicios();

@@ -179,68 +179,199 @@ body.modal-open { overflow: hidden; }
 
 
 /* =============================================
-   SPLASH SCREEN
+   SPLASH SCREEN — INTRO "RED DEL BARRIO"
+   Secuencia: pasto → sale el sol → el arcoíris se abre en abanico →
+   de cada rayo sale un hilo hasta un vecino (pizzería, plomería, …) →
+   los vecinos se conectan entre sí → el circuito se cierra por el barrio
+   y empieza a circular → aparece el nombre y el lema.
+   Todos los tiempos se multiplican por --k (1 = completa, ~0.55 = breve).
    ============================================= */
 #splash-screen {
+    --k: 1;
     position: fixed;
     inset: 0;
-    background: linear-gradient(160deg, #e0f4ff 0%, #b3e0f7 50%, #cceeff 100%);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1.8rem;
+    background: radial-gradient(120% 85% at 50% 30%, #f3fbff 0%, #dff2fd 45%, #c4e7f8 100%);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
     z-index: 99999;
     opacity: 1;
     visibility: visible;
-    transition: opacity 0.45s ease, visibility 0.45s ease;
+    transition: opacity 0.5s ease, visibility 0.5s ease;
 }
 #splash-screen.fade-out {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
 }
-/* ---------- Logo animado (arcoíris) ----------
-   Secuencia: pasto → sale el sol → los rayos se abren en abanico
-   (rojo → naranja → amarillo → verde → celeste → azul → … → rojo)
-   → aparece el nombre. Después, una onda de brillo recorre el arcoíris. */
+#splash-screen * { animation-fill-mode: both; }
+.splash-escena {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    padding: 1rem;
+    width: 100%;
+    margin-top: -4vh;
+}
 .splash-logo {
-    width: min(300px, 76vw);
+    width: min(620px, 96vw, 74vh);
     height: auto;
     overflow: visible;
-    filter: drop-shadow(0 6px 18px rgba(2, 119, 189, 0.18));
+    filter: drop-shadow(0 6px 18px rgba(2, 119, 189, 0.16));
 }
+
+/* ---- 1 · El arcoíris (logo) ---- */
 .splash-pasto {
     transform-box: view-box;
     transform-origin: 540px 722px;
-    animation: splashPasto 0.4s cubic-bezier(.22,1,.36,1) both;
+    animation: splashPasto calc(0.4s * var(--k)) cubic-bezier(.22,1,.36,1);
 }
 .splash-sol {
     transform-box: view-box;
     transform-origin: 540px 663px;
     animation:
-        splashSol 0.5s cubic-bezier(.34,1.45,.64,1) 0.12s both,
-        splashSolBrillo 2.6s ease-in-out 1.1s infinite;
+        splashSol calc(0.5s * var(--k)) cubic-bezier(.34,1.45,.64,1) calc(0.12s * var(--k)),
+        splashSolBrillo 2.6s ease-in-out calc(4.2s * var(--k)) infinite;
 }
 .splash-rayo {
     transform-box: view-box;
     transform-origin: 540px 663px;
     animation:
-        splashRayo 0.4s cubic-bezier(.34,1.56,.64,1) calc(0.35s + var(--i) * 0.04s) both,
-        splashOnda 2.4s ease-in-out calc(1.1s + var(--i) * 0.08s) infinite;
+        splashRayo calc(0.4s * var(--k)) cubic-bezier(.34,1.56,.64,1) calc((0.35s + var(--i) * 0.04s) * var(--k)),
+        splashOnda 2.4s ease-in-out calc((4.2s + var(--i) * 0.08s) * var(--k)) infinite;
 }
 .splash-nombre {
-    animation: splashNombre 0.45s cubic-bezier(.22,1,.36,1) 0.7s both;
+    opacity: 0;
+    animation: splashNombre calc(0.6s * var(--k)) cubic-bezier(.22,1,.36,1) calc(3.2s * var(--k));
 }
+
+/* ---- 2 · Hilos: de cada rayo sale un hilo hasta un vecino ---- */
+.red-hilo {
+    fill: none;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: splashTrazo calc(0.45s * var(--k)) cubic-bezier(.4,0,.2,1) calc((1.0s + var(--i) * 0.07s) * var(--k));
+}
+.red-nodo__disco {
+    fill: #fff;
+    stroke: var(--c);
+    stroke-width: 6;
+}
+.red-nodo text {
+    font-size: 42px;
+    text-anchor: middle;
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.red-nodo {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: splashNodo calc(0.55s * var(--k)) cubic-bezier(.34,1.56,.64,1) calc((1.38s + var(--i) * 0.07s) * var(--k));
+}
+.red-nodo__halo {
+    fill: var(--c);
+    fill-opacity: 0.25;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: splashHalo calc(1.3s * var(--k)) ease-out calc((1.38s + var(--i) * 0.07s) * var(--k));
+}
+
+/* ---- 3 · Los vecinos se conectan entre sí ---- */
+.red-lazo {
+    fill: none;
+    stroke: #0277bd;
+    stroke-opacity: 0.55;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: splashTrazo calc(0.3s * var(--k)) linear calc((2.0s + var(--i) * 0.08s) * var(--k));
+}
+.red-cuerda {
+    fill: none;
+    stroke: #0277bd;
+    stroke-opacity: 0.22;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: splashTrazo calc(0.5s * var(--k)) cubic-bezier(.4,0,.2,1) calc((2.4s + var(--i) * 0.06s) * var(--k));
+}
+
+/* ---- 4 · El circuito se cierra por el barrio y circula ---- */
+.red-cierre {
+    fill: none;
+    stroke: #6aa81e;
+    stroke-opacity: 0.7;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: splashTrazo calc(0.7s * var(--k)) cubic-bezier(.4,0,.2,1) calc(2.85s * var(--k));
+}
+.red-flujo {
+    fill: none;
+    stroke: #ffca3a;
+    stroke-width: 10;
+    stroke-linecap: round;
+    stroke-dasharray: 3 47;
+    opacity: 0;
+    filter: drop-shadow(0 0 6px rgba(255, 170, 0, 0.9));
+    animation:
+        splashAparecer calc(0.5s * var(--k)) ease calc(3.5s * var(--k)),
+        splashCircular 5s linear calc(3.5s * var(--k)) infinite;
+}
+.red-flujo--2 {
+    stroke: #ff595e;
+    stroke-dashoffset: 25;
+    filter: drop-shadow(0 0 6px rgba(255, 89, 94, 0.8));
+    animation:
+        splashAparecer calc(0.5s * var(--k)) ease calc(3.5s * var(--k)),
+        splashCircular2 5s linear calc(3.5s * var(--k)) infinite;
+}
+
+/* ---- 5 · Identidad ---- */
+.splash-lema {
+    margin: 0.4rem 0 0;
+    color: #01579b;
+    font-size: clamp(1.15rem, 4.4vw, 1.6rem);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+    opacity: 0;
+    animation: splashTexto calc(0.7s * var(--k)) cubic-bezier(.22,1,.36,1) calc(3.5s * var(--k));
+}
+.splash-lema em { font-style: normal; color: #e8590c; }
 .splash-texto {
-    color: #0277bd;
-    font-size: clamp(0.95rem, 3.5vw, 1.15rem);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    text-align: center;
+    margin: 0.7rem 0 0;
     padding: 0 1.5rem;
-    animation: splashNombre 0.45s cubic-bezier(.22,1,.36,1) 0.85s both;
+    color: #0277bd;
+    font-size: clamp(0.68rem, 2.4vw, 0.8rem);
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    opacity: 0;
+    animation: splashTexto calc(0.6s * var(--k)) ease calc(3.8s * var(--k));
 }
+.splash-saltar {
+    position: absolute;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 999px;
+    padding: 0.6rem 1rem;
+    background: rgba(255, 255, 255, 0.7);
+    color: #01579b;
+    font: 600 0.85rem Inter, system-ui, sans-serif;
+    cursor: pointer;
+    opacity: 0;
+    animation: splashAparecer 0.5s ease 0.9s;
+}
+.splash-saltar:hover, .splash-saltar:focus-visible { background: #fff; }
+
 @keyframes splashPasto {
     from { opacity: 0; transform: scaleX(0.3); }
     to   { opacity: 1; transform: scaleX(1); }
@@ -266,8 +397,45 @@ body.modal-open { overflow: hidden; }
     from { opacity: 0; transform: translateY(12px); }
     to   { opacity: 0.95; transform: translateY(0); }
 }
+@keyframes splashTrazo {
+    from { stroke-dashoffset: 1; visibility: hidden; }
+    to   { stroke-dashoffset: 0; visibility: visible; }
+}
+@keyframes splashNodo {
+    from { opacity: 0; transform: scale(0.3); }
+    to   { opacity: 1; transform: none; }
+}
+@keyframes splashHalo {
+    0%   { opacity: 0; transform: scale(1); }
+    8%   { opacity: 1; }
+    100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes splashAparecer { to { opacity: 1; } }
+@keyframes splashCircular  { from { stroke-dashoffset: 0; }  to { stroke-dashoffset: -100; } }
+@keyframes splashCircular2 { from { stroke-dashoffset: 25; } to { stroke-dashoffset: -75; } }
+@keyframes splashTexto {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* Versión breve (otra visita): sin halos */
+#splash-screen.es-breve .red-nodo__halo { display: none; }
+
+/* Movimiento reducido: la composición final, quieta */
+#splash-screen.es-quieta * { animation: none !important; }
+#splash-screen.es-quieta .red-hilo,
+#splash-screen.es-quieta .red-lazo,
+#splash-screen.es-quieta .red-cuerda,
+#splash-screen.es-quieta .red-cierre { stroke-dashoffset: 0; }
+#splash-screen.es-quieta .red-nodo,
+#splash-screen.es-quieta .splash-nombre,
+#splash-screen.es-quieta .splash-lema,
+#splash-screen.es-quieta .splash-texto { opacity: 1; }
+#splash-screen.es-quieta .red-nodo__halo,
+#splash-screen.es-quieta .red-flujo,
+#splash-screen.es-quieta .splash-saltar { display: none; }
 @media (prefers-reduced-motion: reduce) {
-    .splash-pasto, .splash-sol, .splash-rayo, .splash-nombre, .splash-texto { animation: none; }
+    #splash-screen * { animation: none !important; }
 }
 
 /* =============================================
@@ -585,3 +753,110 @@ body.modal-open { overflow: hidden; }
 .pagina-cta__invitar { margin-top: 1rem; font-size: 0.95rem; }
 .pagina-cta__invitar a { font-weight: 600; color: #0b6e38; }
 [data-theme="dark"] .pagina-cta__invitar a { color: #4ade80; }
+
+/* =============================================
+   MENÚ INFERIOR (solo celulares) Y HOJA DE RUBROS
+   Inicio · Buscar · [Rubros] · Publicar · Perfil. El botón central, redondo
+   y en relieve, abre una hoja con los rubros de servicios y de locales.
+   ============================================= */
+.bnav, .bsheet { display: none; }
+@media (max-width: 768px) {
+    .bnav {
+        display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+        background: color-mix(in srgb, var(--card-bg) 94%, transparent);
+        -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+        border-top: 1px solid var(--border-color);
+        box-shadow: 0 -6px 24px rgba(2, 60, 100, 0.10);
+    }
+    .bnav > button {
+        display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px;
+        min-height: 52px; padding: 4px 2px; border: 0; background: none; cursor: pointer;
+        color: var(--text-muted); font: 600 0.68rem Inter, system-ui, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .bnav-ico { font-size: 1.3rem; line-height: 1; filter: grayscale(0.35); opacity: 0.85; transition: transform 0.2s, filter 0.2s, opacity 0.2s; }
+    .bnav > button.activo { color: var(--primary-color); }
+    .bnav > button.activo span:last-child { font-weight: 800; }
+    .bnav > button.activo .bnav-ico { filter: none; opacity: 1; transform: translateY(-1px) scale(1.08); }
+    .bnav > button:active { transform: scale(0.94); }
+    .bnav .bnav-centro { color: var(--primary-color); font-weight: 800; }
+    .bnav-circulo {
+        display: flex; align-items: center; justify-content: center;
+        width: 58px; height: 58px; margin-top: -30px; border-radius: 50%; color: #fff;
+        /* el arcoíris del logo, girando suave alrededor del botón */
+        background:
+            linear-gradient(145deg, #0288d1, #01579b) padding-box,
+            conic-gradient(from 200deg, #ff595e, #ff924c, #ffca3a, #8ac926, #1982c4, #4267ac, #ff595e) border-box;
+        border: 4px solid transparent;
+        box-shadow: 0 6px 18px rgba(2, 87, 155, 0.35);
+        transition: transform 0.25s ease;
+    }
+    .bnav .bnav-centro[aria-expanded="true"] .bnav-circulo { transform: rotate(90deg); }
+    .bnav .bnav-centro[aria-expanded="true"] .bnav-circulo svg { display: none; }
+    .bnav .bnav-centro[aria-expanded="true"] .bnav-circulo::after { content: "✕"; font-size: 1.35rem; font-weight: 700; transform: rotate(-90deg); }
+    .bnav button:focus-visible { outline: 3px solid var(--primary-color); outline-offset: 2px; border-radius: 12px; }
+
+    /* Espacio para que la barra no tape el final de la página */
+    body.con-bnav { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+    body.con-bnav .toast-container, body.con-bnav .aviso-pagina { bottom: calc(92px + env(safe-area-inset-bottom)); }
+    body.bsheet-on { overflow: hidden; }
+
+    /* Hoja que sube con los rubros */
+    .bsheet { display: block; position: fixed; inset: 0; z-index: 850; }
+    .bsheet[hidden] { display: none; }
+    .bsheet-fondo { position: absolute; inset: 0; background: rgba(2, 30, 50, 0.45); opacity: 0; transition: opacity 0.25s ease; }
+    .bsheet-panel {
+        position: absolute; left: 0; right: 0; bottom: 0; max-height: 86vh; overflow-y: auto; overscroll-behavior: contain;
+        background: var(--card-bg); color: var(--text-color); border-radius: 22px 22px 0 0;
+        padding: 8px 16px calc(96px + env(safe-area-inset-bottom));
+        box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.2);
+        transform: translateY(100%); transition: transform 0.28s cubic-bezier(.2,.8,.2,1);
+    }
+    .bsheet.abierta .bsheet-fondo { opacity: 1; }
+    .bsheet.abierta .bsheet-panel { transform: translateY(0); }
+    .bsheet-asa { width: 42px; height: 5px; border-radius: 5px; background: var(--border-color); margin: 4px auto 8px; }
+    .bsheet-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .bsheet-cab strong { font-size: 1.25rem; color: var(--primary-color); }
+    .bsheet-x { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--input-bg); color: var(--text-color); font-size: 1.1rem; cursor: pointer; }
+    .bsheet-acciones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .bsheet-acciones button, .bsheet-todos {
+        display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 6px;
+        border: 1px solid var(--border-color); border-radius: 12px; background: var(--input-bg); color: var(--text-color);
+        font: 700 0.78rem Inter, system-ui, sans-serif; cursor: pointer;
+    }
+    .bsheet-acciones button.activo { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }
+    .bsheet-pestanas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 14px; background: var(--input-bg); border: 1px solid var(--border-color); }
+    .bsheet-pestanas button {
+        min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--text-muted);
+        font: 700 0.82rem Inter, system-ui, sans-serif; cursor: pointer;
+    }
+    .bsheet-pestanas button[aria-selected="true"] { background: var(--card-bg); color: var(--primary-color); box-shadow: var(--shadow-md); }
+    .bsheet-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 6px; }
+    .bsheet-item {
+        position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+        border: 0; background: none; padding: 0; cursor: pointer;
+        color: var(--text-color); font: 600 0.7rem/1.2 Inter, system-ui, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .bsheet-ico {
+        position: relative; display: flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 16px;
+        background: var(--input-bg); border: 1px solid var(--border-color); font-size: 1.6rem;
+        box-shadow: var(--shadow-sm); transition: transform 0.15s;
+    }
+    .bsheet-item:active .bsheet-ico { transform: scale(0.92); }
+    .bsheet-item.activo .bsheet-ico { border: 2px solid var(--primary-color); background: color-mix(in srgb, var(--primary-color) 12%, var(--card-bg)); }
+    .bsheet-num {
+        position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+        background: var(--primary-color); color: #fff; font-size: 0.66rem; font-weight: 800; line-height: 20px;
+    }
+    [data-theme="dark"] .bsheet-num { color: #0f172a; }
+    .bsheet-item--vacio .bsheet-ico { opacity: 0.6; filter: grayscale(0.4); }
+    .bsheet-item--vacio { color: var(--text-muted); }
+    .bsheet-todos { width: 100%; margin-top: 18px; }
+    .bsheet-sumar { display: block; margin-top: 12px; text-align: center; color: var(--primary-color); font-weight: 600; font-size: 0.85rem; text-decoration: none; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+    .bsheet-panel, .bsheet-fondo, .bnav-circulo { transition: none; }
+}
