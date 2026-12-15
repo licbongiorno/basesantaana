@@ -1266,3 +1266,50 @@ body.pagina-red { background: var(--bg-color); color: var(--text-color); }
 .footer-red span { font-size: 1rem; font-weight: 800; }
 .footer-red small { font-size: .8rem; color: var(--text-muted); line-height: 1.35; }
 .footer-red span, .footer-red small { grid-column: 2; }
+
+/* =============================================
+   FASE 4 · Páginas institucionales, zonas y estado de la ficha
+   ============================================= */
+.nav-institucional ul { list-style: none; padding: 0; margin: 0 auto 1rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.1rem; max-width: 640px; }
+.nav-institucional a { color: var(--text-muted); font-size: .85rem; text-decoration: none; }
+.nav-institucional a:hover, .nav-institucional a[aria-current="page"] { color: var(--primary-color); text-decoration: underline; }
+.zonas-portada { margin-top: 2rem; }
+
+.texto-largo { max-width: 720px; margin: 0 auto; line-height: 1.65; }
+.texto-largo h2 { font-size: 1.2rem; margin: 1.8rem 0 .5rem; }
+.texto-largo p, .texto-largo li { color: var(--text-color); }
+.texto-largo ul, .texto-largo ol { padding-left: 1.3rem; display: grid; gap: .45rem; }
+.texto-largo a:not(.rounded-button) { color: var(--primary-color); }
+.texto-largo .rounded-button { display: inline-block; margin-top: .6rem; text-decoration: none; }
+.numeros-guia { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin: 1rem 0 .5rem; }
+.numeros-guia div { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 14px; padding: .8rem; text-align: center; }
+.numeros-guia strong { display: block; font-size: 1.6rem; }
+.numeros-guia span { font-size: .8rem; color: var(--text-muted); }
+.pasos { counter-reset: paso; list-style: none; padding-left: 0 !important; }
+.pasos li { counter-increment: paso; position: relative; padding: .8rem .9rem .8rem 3.2rem; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 14px; }
+.pasos li::before {
+    content: counter(paso); position: absolute; left: .85rem; top: .8rem; width: 1.8rem; height: 1.8rem; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(160deg, #ff924c, #ff595e 45%, #6a4c93);
+}
+.preguntas { display: grid; gap: .5rem; margin: 1rem 0 1.5rem; }
+.pregunta { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 14px; padding: .2rem 1rem; }
+.pregunta summary { cursor: pointer; font-weight: 700; padding: .75rem 0; list-style-position: outside; }
+.pregunta[open] summary { color: var(--primary-color); }
+.pregunta p { margin: 0 0 .9rem; color: var(--text-muted); }
+
+/* Mi perfil: qué tan completa está la ficha */
+.estado-ficha { margin-top: .7rem; padding: .7rem .8rem; border-radius: 12px; background: var(--input-bg); border: 1px solid var(--border-color); }
+.estado-ficha__barra { height: 8px; border-radius: 999px; background: var(--border-color); overflow: hidden; }
+.estado-ficha__barra span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff595e, #ff924c, #ffca3a, #8ac926, #1982c4); }
+.estado-ficha__titulo { margin: .5rem 0 .2rem; font-size: .9rem; }
+.estado-ficha__ayuda { margin: 0 0 .35rem; font-size: .8rem; color: var(--text-muted); }
+.estado-ficha__faltan { display: flex; flex-wrap: wrap; gap: .35rem; }
+.estado-ficha__falta {
+    font: inherit; font-size: .78rem; padding: .3rem .6rem; border-radius: 999px; cursor: pointer;
+    border: 1px dashed var(--primary-color); background: var(--card-bg); color: var(--primary-color);
+}
+.estado-ficha__logros { margin: .55rem 0 0; font-size: .82rem; font-weight: 600; color: #15803d; }
+[data-theme="dark"] .estado-ficha__logros { color: #86efac; }
+.estado-ficha__recordatorio { margin: .55rem 0 0; font-size: .82rem; padding: .5rem .6rem; border-radius: 10px; background: #fef3c7; color: #92400e; }
+[data-theme="dark"] .estado-ficha__recordatorio { background: rgba(251, 191, 36, .15); color: #fde68a; }
+.estado-ficha__link { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }

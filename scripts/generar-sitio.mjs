@@ -13,6 +13,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional, enlaceInvitacion } from '../rubros.js';
+import { paginaSobre, paginaSumate, paginaPreguntas, paginaPrivacidad, navInstitucional } from './paginas-institucionales.mjs';
+import { ZONAS, urlZona, conexiones } from '../ficha.js';
 import { htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, estaOculto, logoDe, fotosDe, leerHorarios, tieneUbicacion, enlaceWeb, DIAS } from '../ficha.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -126,6 +128,7 @@ function pagina({ titulo, descripcion, ruta, cuerpo, datos = [], tipoOg = 'websi
 ${cuerpo}
     </main>
     <footer class="footer">
+        ${navInstitucional(ruta)}
         <p><a href="/">Santa Ana Guía</a> · Directorio de servicios de ${LUGAR}, Córdoba</p>
     </footer>
     <script defer src="/_vercel/insights/script.js"></script>
@@ -304,12 +307,53 @@ function pagina404() {
     });
 }
 
-function sitemap(perfiles, rubrosConDatos) {
+// Zonas y modalidades con suficientes fichas
+function zonasConDatos(perfiles) {
+    return ZONAS.map(z => ({ ...z, perfiles: perfiles.filter(z.coincide) })).filter(z => z.perfiles.length >= z.minimo);
+}
+
+function paginaZona(z, zonas) {
+    const ruta = urlZona(z.slug);
+    const ordenados = [...z.perfiles].sort((a, b) =>
+        (b.destacado === true) - (a.destacado === true) || (b.verificado === true) - (a.verificado === true)
+        || recomendaciones(b) - recomendaciones(a) || a.nombre.localeCompare(b.nombre, 'es'));
+    const m = migas([{ nombre: 'Inicio', ruta: '/' }, { nombre: z.nombre, ruta }]);
+    const n = ordenados.length;
+    const rubros = [...new Set(ordenados.map(p => p.rubro))];
+    const titulo = z.slug === 'a-domicilio' || z.slug === 'online' || z.slug === 'con-local'
+        ? `${z.nombre} en ${LUGAR}` : `${LUGAR} y ${z.nombre}`;
+    const cuerpo = `${m.html}
+        <h1 class="pagina-titulo">${esc(z.icono)} ${esc(titulo)}</h1>
+        <p class="pagina-intro">${esc(z.intro)} ${n === 1 ? '1 ficha' : `${n} fichas`} de ${rubros.length === 1 ? '1 rubro' : `${rubros.length} rubros`}.</p>
+        <div class="grid-servicios">
+${ordenados.map(tarjeta).join('\n')}
+        </div>
+        ${navZonas(zonas, z.slug)}`;
+    return pagina({
+        titulo: `${titulo} | Santa Ana Guía`,
+        descripcion: `${z.intro} ${recortar(rubros.join(', '), 100)}. Contacto directo por WhatsApp.`,
+        ruta, cuerpo,
+        datos: [m.datos, {
+            '@context': 'https://schema.org', '@type': 'ItemList', name: titulo,
+            itemListElement: ordenados.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: SITIO + urlProfesional(p.id, p.nombre), name: p.nombre })),
+        }],
+    });
+}
+
+function navZonas(zonas, actual = '') {
+    const otras = zonas.filter(z => z.slug !== actual);
+    if (!otras.length) return '';
+    return `<nav class="pagina-rubros zonas-portada" aria-label="Explorar por zona"><h2>Explorar por zona y modalidad</h2><ul>${otras.map(z =>
+        `<li><a href="${esc(urlZona(z.slug))}">${esc(z.icono)} ${esc(z.nombre)} <span>(${z.perfiles.length})</span></a></li>`).join('')}</ul></nav>`;
+}
+
+function sitemap(perfiles, rubrosConDatos, extras = []) {
     const fecha = (d) => (d instanceof Date && !isNaN(d) ? d : new Date()).toISOString().slice(0, 10);
     const masNueva = (lista) => new Date(Math.max(...lista.map(p => +p.actualizado || 0)));
     const urls = [
         { loc: SITIO + '/', lastmod: fecha(masNueva(perfiles)), prioridad: '1.0' },
         { loc: SITIO + '/red', lastmod: fecha(masNueva(perfiles)), prioridad: '0.7' },
+        ...extras.map(e => ({ loc: SITIO + e.ruta, lastmod: fecha(e.fecha || masNueva(perfiles)), prioridad: e.prioridad })),
         ...rubrosConDatos.map(r => ({ loc: SITIO + urlRubro(r), lastmod: fecha(masNueva(perfiles.filter(p => p.rubro === r))), prioridad: '0.8' })),
         ...perfiles.map(p => ({ loc: SITIO + urlProfesional(p.id, p.nombre), lastmod: fecha(p.actualizado), prioridad: '0.6' })),
     ];
@@ -367,14 +411,36 @@ async function main() {
         await escribir(`${ruta.slice(1)}.html`, paginaProfesional(p, mismos, perfiles));
     }
 
+    // Explorar por zona y modalidad
+    const zonas = zonasConDatos(perfiles);
+    for (const z of zonas) await escribir(`${urlZona(z.slug).slice(1)}.html`, paginaZona(z, zonas));
+
+    // Páginas institucionales
+    const institucionales = [
+        paginaSobre({ lugar: LUGAR, cantidad: perfiles.length, rubros: rubrosConDatos.length, conexiones: conexiones(perfiles).length }),
+        paginaSumate({ lugar: LUGAR }),
+        paginaPreguntas(),
+        paginaPrivacidad(),
+    ];
+    for (const i of institucionales) {
+        await escribir(`${i.ruta.slice(1)}.html`, pagina({ titulo: i.titulo, descripcion: i.descripcion, ruta: i.ruta, cuerpo: i.cuerpo, datos: i.datos }));
+    }
+
     await escribir('404.html', pagina404());
-    await escribir('sitemap.xml', sitemap(perfiles, rubrosConDatos));
+    const extras = [
+        ...zonas.map(z => ({ ruta: urlZona(z.slug), prioridad: '0.7' })),
+        ...institucionales.map(i => ({ ruta: i.ruta, prioridad: '0.4', fecha: new Date('2026-12-15') })),
+    ];
+    await escribir('sitemap.xml', sitemap(perfiles, rubrosConDatos, extras));
 
     const portada = await fs.readFile(path.join(RAIZ, 'index.html'), 'utf8');
     if (!portada.includes('<!-- RUBROS_ENLACES -->')) throw new Error('Falta <!-- RUBROS_ENLACES --> en index.html');
-    await escribir('index.html', portada.replace('<!-- RUBROS_ENLACES -->', enlacesPortada(rubrosConDatos, conteo)));
+    if (!portada.includes('<!-- PIE_INSTITUCIONAL -->')) throw new Error('Falta <!-- PIE_INSTITUCIONAL --> en index.html');
+    await escribir('index.html', portada
+        .replace('<!-- RUBROS_ENLACES -->', enlacesPortada(rubrosConDatos, conteo) + navZonas(zonas))
+        .replace('<!-- PIE_INSTITUCIONAL -->', navInstitucional('/')));
 
-    console.log(`Sitio generado en dist/: ${perfiles.length} profesionales, ${rubrosConDatos.length} rubros, ${rutas.size + rubrosConDatos.length + 2} URLs en el sitemap.`);
+    console.log(`Sitio generado en dist/: ${perfiles.length} profesionales, ${rubrosConDatos.length} rubros, ${rutas.size + rubrosConDatos.length + 2 + extras.length} URLs en el sitemap (${zonas.length} zonas).`);
 }
 
 main().catch(err => { console.error('ERROR al generar el sitio:', err.message); process.exit(1); });
