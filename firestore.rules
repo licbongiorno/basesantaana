@@ -35,7 +35,9 @@ service cloud.firestore {
         return camposObligatorios().concat(['horario', 'zona',
             // Ficha ampliada (ver ficha.js)
             'horarios', 'direccion', 'lat', 'lng', 'telefono', 'web', 'email',
-            'googleMaps', 'delivery', 'pagos', 'estado', 'logo', 'fotos']);
+            'googleMaps', 'delivery', 'pagos', 'estado', 'logo', 'fotos',
+            // Economía circular: a quién le compra en el barrio y su beneficio para vecinos
+            'compraA', 'beneficio']);
       }
 
       // Opcional y, si viene, texto vacío o que cumple el patrón
@@ -81,7 +83,9 @@ service cloud.firestore {
             && (!('pagos' in d) || (d.pagos is list && d.pagos.size() <= 6
                 && d.pagos.hasOnly(['efectivo', 'transferencia', 'mercadopago', 'debito', 'credito', 'cuentadni'])))
             && (!('estado' in d) || d.estado in ['activo', 'vacaciones', 'sinturnos', 'oculto'])
-            && fotosValidas();
+            && fotosValidas()
+            && (!('compraA' in d) || (d.compraA is list && d.compraA.size() <= 30))
+            && textoOpcional('beneficio', 120);
       }
 
       function textoValido(campo, min, max) {
@@ -184,6 +188,38 @@ service cloud.firestore {
         allow delete: if request.auth != null && request.auth.uid == uid
                       && getAfter(perfil()).data.get('recomendaciones', 0) == get(perfil()).data.get('recomendaciones', 0) - 1;
       }
+    }
+
+    // ==========================================
+    // AGENDA DEL BARRIO (ferias, aperturas, eventos)
+    // La publica quien tiene una ficha en la guía, a nombre de esa ficha.
+    // Cualquiera la ve; la borra quien la publicó o un administrador.
+    // ==========================================
+    match /eventos/{id} {
+      allow read: if true;
+
+      function eventoValido() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['titulo', 'fecha', 'servicioId', 'usuarioId', 'creado'])
+            && d.keys().hasOnly(['titulo', 'fecha', 'lugar', 'descripcion', 'servicioId', 'usuarioId', 'creado'])
+            && d.titulo is string && d.titulo.size() >= 3 && d.titulo.size() <= 80
+            && d.fecha is timestamp
+            && d.fecha > request.time - duration.value(1, 'd')
+            && d.fecha < request.time + duration.value(366, 'd')
+            && (!('lugar' in d) || (d.lugar is string && d.lugar.size() <= 120))
+            && (!('descripcion' in d) || (d.descripcion is string && d.descripcion.size() <= 500))
+            && d.usuarioId == request.auth.uid
+            && d.servicioId is string
+            && get(/databases/$(database)/documents/servicios/$(d.servicioId)).data.usuarioId == request.auth.uid;
+      }
+
+      allow create: if request.auth != null && eventoValido()
+                    && request.resource.data.creado == request.time;
+      allow update: if request.auth != null && resource.data.usuarioId == request.auth.uid
+                    && eventoValido()
+                    && request.resource.data.creado == resource.data.creado;
+      allow delete: if request.auth != null
+                    && (resource.data.usuarioId == request.auth.uid || esAdmin());
     }
 
     // ==========================================

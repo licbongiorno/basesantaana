@@ -4,6 +4,10 @@ La web ya funciona sin estos pasos. Mientras no estén hechos, los vecinos puede
 los datos nuevos de la ficha (horarios, dirección, mapa, teléfono, pagos…), pero se guardan
 solo en su celular; se suben solos apenas se hagan los pasos 1 o 2 y la persona vuelva a entrar.
 
+> **Qué depende de las reglas nuevas:** horarios, mapa, pagos, fecha de alta, "Le compro al barrio",
+> beneficios y la **Agenda del barrio**. Hasta que se publiquen, la agenda no aparece en la portada
+> y la red del barrio (/red) se ve con los vecinos pero sin conexiones.
+
 ## 1. Publicar las reglas nuevas automáticamente (recomendado, una sola vez)
 
 Con esto, cada vez que cambien las reglas, GitHub las publica solo después de probarlas.

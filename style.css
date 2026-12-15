@@ -1110,3 +1110,147 @@ body.filtrando #vista-directorio { min-height: 100vh; min-height: 100dvh; }
     font-size: .7rem; font-weight: 700; color: #7c2d12; background: #ffedd5; border: 1px solid #fdba74;
 }
 [data-theme="dark"] .etiqueta-nuevo { color: #fed7aa; background: rgba(251, 146, 60, .15); border-color: rgba(251, 146, 60, .45); }
+
+/* =============================================
+   FASE 3 · ECONOMÍA CIRCULAR: red, beneficios y agenda
+   ============================================= */
+
+/* Beneficio para vecinos */
+.ficha-beneficio {
+    margin: 0 0 1rem; padding: .75rem .9rem; border-radius: 12px; font-size: .92rem; line-height: 1.45;
+    background: linear-gradient(135deg, #fff7ed, #fef9c3); border: 1px solid #fdba74; color: #7c2d12;
+}
+[data-theme="dark"] .ficha-beneficio { background: rgba(251, 146, 60, .12); border-color: rgba(251, 146, 60, .4); color: #fed7aa; }
+.tarjeta-beneficio { color: #c2410c; font-weight: 700; }
+[data-theme="dark"] .tarjeta-beneficio { color: #fdba74; }
+
+/* Su red en el barrio (ficha) */
+.ficha-red__titulo { margin: .6rem 0 .4rem; font-size: .88rem; font-weight: 600; color: var(--text-color); }
+.ficha-red__chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.red-chip {
+    display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: .35rem .7rem; border-radius: 12px;
+    background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-color);
+    font: inherit; font-size: .85rem; font-weight: 600; text-decoration: none; cursor: pointer; text-align: left;
+}
+.red-chip small { font-size: .7rem; font-weight: 500; color: var(--text-muted); }
+.red-chip:hover { border-color: var(--primary-color); }
+.ficha-red__ver { display: inline-block; margin-top: .8rem; font-size: .85rem; font-weight: 600; color: var(--primary-color); text-decoration: none; }
+
+/* Formulario: le compro al barrio */
+.ficha-form__cuenta { margin: .4rem 0; font-size: .82rem; font-weight: 600; color: var(--primary-color); min-height: 1em; }
+.lista-compras { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .4rem; max-height: 320px; overflow-y: auto; padding: 2px; }
+.lista-compras__item {
+    display: flex; align-items: center; gap: .55rem; padding: .5rem .6rem; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border-color); background: var(--card-bg); font-size: .85rem;
+}
+.lista-compras__item.activo { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 8%, var(--card-bg)); }
+.lista-compras__item span { display: flex; flex-direction: column; min-width: 0; }
+.lista-compras__item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista-compras__item small { color: var(--text-muted); font-size: .72rem; }
+#buscar-compras { width: 100%; }
+
+/* Agenda del barrio (portada) */
+.agenda { margin: .2rem 0 1rem; }
+.agenda__encabezado { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .5rem; }
+.agenda__titulo { font-size: 1.1rem; margin: 0; }
+.agenda__red { font-size: .85rem; font-weight: 600; color: var(--primary-color); text-decoration: none; white-space: nowrap; }
+.agenda__lista {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(270px, 340px); gap: .7rem;
+    overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 8px; scrollbar-width: thin;
+}
+.evento {
+    scroll-snap-align: start; display: flex; gap: .75rem; padding: .85rem; border-radius: 14px;
+    background: var(--card-bg); border: 1px solid var(--border-color); box-shadow: var(--shadow-sm);
+}
+.evento__fecha {
+    flex: none; width: 52px; height: 56px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; background: linear-gradient(160deg, #ff924c, #ff595e 45%, #6a4c93);
+}
+.evento__fecha span { font-size: 1.35rem; font-weight: 800; line-height: 1; }
+.evento__fecha small { font-size: .7rem; text-transform: uppercase; font-weight: 700; letter-spacing: .5px; }
+.evento__cuerpo { min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.evento__titulo { font-size: .98rem; margin: 0; line-height: 1.25; }
+.evento__cuando { font-size: .78rem; color: var(--text-muted); margin: 0; }
+.evento__texto { font-size: .82rem; margin: 0; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.evento__acciones { display: flex; flex-wrap: wrap; gap: .4rem .7rem; align-items: center; margin-top: .2rem; }
+.evento__organiza, .evento__borrar { border: 0; background: none; padding: 0; font: inherit; font-size: .8rem; color: var(--primary-color); cursor: pointer; text-align: left; }
+.evento__borrar { color: #dc2626; }
+.evento__agendar { font-size: .8rem; font-weight: 600; color: var(--primary-color); text-decoration: none; }
+.evento--sumar {
+    flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: .2rem;
+    border-style: dashed; font: inherit; font-weight: 700; color: var(--text-color); cursor: pointer;
+}
+.evento--sumar span { font-size: 1.4rem; }
+.evento--sumar small { font-weight: 500; color: var(--text-muted); font-size: .78rem; }
+
+/* Mi perfil → Agenda */
+.dashboard-tabs { flex-wrap: wrap; }
+.form-evento { padding: 1rem; border-radius: 14px; border: 1px solid var(--border-color); background: var(--input-bg); margin-bottom: 1rem; }
+.mis-eventos__titulo { margin: 0 0 .6rem; font-size: 1rem; }
+.mis-eventos { display: grid; gap: .6rem; }
+
+/* =============================================
+   PÁGINA /red
+   ============================================= */
+body.pagina-red { background: var(--bg-color); color: var(--text-color); }
+.red-cabecera {
+    display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .9rem 1.2rem;
+    background: var(--header-grad); color: #fff; border-bottom: 4px solid var(--primary-color);
+}
+.red-cabecera a { color: #fff; text-decoration: none; font-weight: 700; }
+.red-cabecera__marca { font-size: 1.2rem; }
+.red-cabecera__volver { font-size: .9rem; padding: .45rem .9rem; border-radius: 999px; background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3); }
+.red-contenedor { max-width: 900px; margin: 0 auto; padding: 1.4rem 1rem 3rem; }
+.red-titulo { font-size: 1.8rem; margin: 0 0 .4rem; }
+.red-bajada { color: var(--text-muted); margin: 0 0 1rem; line-height: 1.5; }
+.red-numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-bottom: 1rem; }
+.red-numero { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: .6rem; text-align: center; }
+.red-numero strong { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.red-numero span { font-size: .75rem; color: var(--text-muted); }
+@media (max-width: 520px) { .red-numeros { grid-template-columns: repeat(2, 1fr); } .red-titulo { font-size: 1.5rem; } }
+.red-lienzo { margin: 0 auto 1rem; max-width: 640px; }
+#red-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.red-ayuda { text-align: center; font-size: .8rem; color: var(--text-muted); }
+.rb-centro__numero { font-size: 74px; font-weight: 800; fill: var(--text-color); }
+.rb-centro__texto { font-size: 30px; font-weight: 600; fill: var(--text-muted); }
+.rb-centro__lema { font-size: 21px; font-style: italic; fill: var(--text-muted); }
+.rb-hilo { fill: none; stroke-width: 2.5; opacity: .45; transition: opacity .25s, stroke-width .25s; }
+.rb-luz, .rb-orbita { pointer-events: none; }
+.rb-nodo { cursor: pointer; outline: none; }
+.rb-nodo__toque { fill: transparent; }
+.rb-nodo__punto { stroke: var(--card-bg); stroke-width: 3; transition: r .2s, opacity .25s; }
+.rb-nodo__icono { font-size: 18px; pointer-events: none; }
+.rb-nodo:hover .rb-nodo__punto, .rb-nodo:focus-visible .rb-nodo__punto { stroke: var(--text-color); }
+.rb--enfocada .rb-hilo { opacity: .07; }
+.rb--enfocada .rb-hilo.activo { opacity: .95; stroke-width: 4.5; }
+.rb--enfocada .rb-luz:not(.activo) { opacity: 0; }
+.rb--enfocada .rb-nodo:not(.activo):not(.vecino) .rb-nodo__punto { opacity: .25; }
+.rb-nodo.activo .rb-nodo__punto { stroke: var(--text-color); stroke-width: 5; }
+.red-detalle, .red-vacia, .red-lista {
+    background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 16px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; box-shadow: var(--shadow-sm);
+}
+.red-detalle h2, .red-vacia h2, .red-lista h2 { font-size: 1.15rem; margin: 0 0 .3rem; }
+.red-detalle__rubro, .red-detalle__nada { color: var(--text-muted); font-size: .88rem; margin: 0 0 .4rem; }
+.red-vacia p { line-height: 1.55; color: var(--text-muted); }
+.red-boton {
+    display: inline-block; margin-top: .9rem; padding: .6rem 1.1rem; border-radius: 999px; background: var(--primary-color);
+    color: #fff; font-weight: 700; text-decoration: none;
+}
+.red-lista ol { margin: .4rem 0 0; padding-left: 1.3rem; display: grid; gap: .35rem; }
+.red-lista li a { color: var(--text-color); font-weight: 600; text-decoration: none; }
+.red-lista li span { color: var(--text-muted); font-size: .85rem; }
+.red-leyenda { display: flex; flex-wrap: wrap; gap: .4rem .9rem; font-size: .8rem; color: var(--text-muted); }
+.red-leyenda__item { display: inline-flex; align-items: center; gap: .35rem; }
+.red-leyenda__item i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.red-error { grid-column: 1 / -1; text-align: center; color: var(--text-muted); }
+/* Campos sueltos del formulario (sin .grupo-input) */
+#buscar-compras, #beneficio {
+    width: 100%; padding: .75rem 1rem; border: 1px solid var(--border-color); border-radius: 10px; font: inherit; font-size: 1rem;
+    background: var(--input-bg); color: var(--text-color);
+}
+#buscar-compras:focus, #beneficio:focus { border-color: var(--primary-color); outline: none; box-shadow: 0 0 0 3px rgba(2, 119, 189, .1); }
+/* Tres pestañas en Mi perfil: entran en una sola fila en el celular */
+@media (max-width: 600px) {
+    .dashboard-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
+    .dashboard-tabs .tab-btn { flex: 1 0 auto; padding: .7rem .5rem; font-size: .92rem; white-space: nowrap; }
+}

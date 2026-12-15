@@ -13,7 +13,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional, enlaceInvitacion } from '../rubros.js';
-import { htmlFichaExtra, textoConFormato, estaOculto, logoDe, fotosDe, leerHorarios, tieneUbicacion, enlaceWeb, DIAS } from '../ficha.js';
+import { htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, estaOculto, logoDe, fotosDe, leerHorarios, tieneUbicacion, enlaceWeb, DIAS } from '../ficha.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(RAIZ, 'dist');
@@ -22,7 +22,7 @@ const PROYECTO = 'directorio-santa-ana';
 const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
 const LUGAR = 'Villa Parque Santa Ana';
 
-const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'ficha.js', 'formulario-ficha.js', 'mapa.js', 'mensaje.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'ficha.js', 'formulario-ficha.js', 'mapa.js', 'mensaje.js', 'agenda.js', 'red.html', 'red.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
     'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
 const CARPETAS = ['img'];
 
@@ -159,7 +159,7 @@ function tarjeta(p) {
                 <h2 class="titulo-con-margen"><a class="tarjeta-enlace" href="${esc(urlProfesional(p.id, p.nombre))}">${esc(p.nombre)}</a>${selloVerificado(p)}</h2>
                 ${p.horarios ? `<p class="ficha-abierto ficha-abierto--tarjeta" data-horarios="${esc(p.horarios)}" hidden></p>` : ''}
                 <p class="descripcion">${esc(recortar(String(p.descripcion || '').replace(/\*\*/g, ''), 220))}</p>
-                <div class="info-extra"><span>📍 ${esc(p.direccion || p.ubicacion || 'Consultar')}</span>${p.horario ? `<span>🕒 ${esc(p.horario)}</span>` : ''}${p.delivery === true ? '<span>🛵 Delivery</span>' : ''}${selloRecomendaciones(p)}</div>
+                <div class="info-extra"><span>📍 ${esc(p.direccion || p.ubicacion || 'Consultar')}</span>${p.horario ? `<span>🕒 ${esc(p.horario)}</span>` : ''}${p.delivery === true ? '<span>🛵 Delivery</span>' : ''}${beneficioDe(p) ? '<span class="tarjeta-beneficio">🎁 Beneficio</span>' : ''}${selloRecomendaciones(p)}</div>
                 <div class="tarjeta-acciones">
                     <a class="btn-whatsapp rounded-button btn-contacto" href="${esc(enlaceWhatsapp(p))}" target="_blank" rel="noopener noreferrer" data-wa-id="${esc(p.id)}">💬 WhatsApp</a>
                     <a class="rounded-button" href="${esc(urlProfesional(p.id, p.nombre))}">Ver perfil</a>
@@ -226,7 +226,7 @@ ${ordenados.map(tarjeta).join('\n')}
     });
 }
 
-function paginaProfesional(p, delMismoRubro) {
+function paginaProfesional(p, delMismoRubro, todos) {
     const ruta = urlProfesional(p.id, p.nombre);
     const m = migas([{ nombre: 'Inicio', ruta: '/' }, { nombre: p.rubro, ruta: urlRubro(p.rubro) }, { nombre: p.nombre, ruta }]);
     const badges = [
@@ -254,6 +254,7 @@ function paginaProfesional(p, delMismoRubro) {
                 <div class="modal-sobre__texto">${textoConFormato(p.descripcion, esc)}</div>
             </div>
             ${htmlFichaExtra(p, esc)}
+            ${htmlRedFicha(p, todos, esc, (x) => urlProfesional(x.id, x.nombre))}
             <p class="modal-dato"><strong>Modalidad:</strong> ${esc(p.ubicacion || 'Consultar')}</p>
             ${p.horario ? `<p class="modal-dato"><strong>Horario:</strong> ${esc(p.horario)}</p>` : ''}
             <p class="modal-dato"><strong>Zona de trabajo:</strong> ${esc(p.zona || `${LUGAR}, Córdoba`)}</p>
@@ -308,6 +309,7 @@ function sitemap(perfiles, rubrosConDatos) {
     const masNueva = (lista) => new Date(Math.max(...lista.map(p => +p.actualizado || 0)));
     const urls = [
         { loc: SITIO + '/', lastmod: fecha(masNueva(perfiles)), prioridad: '1.0' },
+        { loc: SITIO + '/red', lastmod: fecha(masNueva(perfiles)), prioridad: '0.7' },
         ...rubrosConDatos.map(r => ({ loc: SITIO + urlRubro(r), lastmod: fecha(masNueva(perfiles.filter(p => p.rubro === r))), prioridad: '0.8' })),
         ...perfiles.map(p => ({ loc: SITIO + urlProfesional(p.id, p.nombre), lastmod: fecha(p.actualizado), prioridad: '0.6' })),
     ];
@@ -362,7 +364,7 @@ async function main() {
         rutas.add(ruta);
         const mismos = perfiles.filter(o => o.rubro === p.rubro).sort((a, b) => (b.verificado === true) - (a.verificado === true)
         || recomendaciones(b) - recomendaciones(a) || a.nombre.localeCompare(b.nombre, 'es'));
-        await escribir(`${ruta.slice(1)}.html`, paginaProfesional(p, mismos));
+        await escribir(`${ruta.slice(1)}.html`, paginaProfesional(p, mismos, perfiles));
     }
 
     await escribir('404.html', pagina404());
@@ -372,7 +374,7 @@ async function main() {
     if (!portada.includes('<!-- RUBROS_ENLACES -->')) throw new Error('Falta <!-- RUBROS_ENLACES --> en index.html');
     await escribir('index.html', portada.replace('<!-- RUBROS_ENLACES -->', enlacesPortada(rubrosConDatos, conteo)));
 
-    console.log(`Sitio generado en dist/: ${perfiles.length} profesionales, ${rubrosConDatos.length} rubros, ${rutas.size + rubrosConDatos.length + 1} URLs en el sitemap.`);
+    console.log(`Sitio generado en dist/: ${perfiles.length} profesionales, ${rubrosConDatos.length} rubros, ${rutas.size + rubrosConDatos.length + 2} URLs en el sitemap.`);
 }
 
 main().catch(err => { console.error('ERROR al generar el sitio:', err.message); process.exit(1); });

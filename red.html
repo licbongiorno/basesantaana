@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>La red del barrio · Santa Ana Guía</title>
+    <meta name="description" content="Quién le compra a quién en Villa Parque Santa Ana: la red de economía circular de los comercios, oficios y profesionales del barrio.">
+    <link rel="canonical" href="https://basesantaana.vercel.app/red">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="La red del barrio · Santa Ana Guía">
+    <meta property="og:description" content="Lo que se compra en el barrio, vuelve al barrio. Mirá cómo se conectan los vecinos que se dan trabajo entre sí.">
+    <meta property="og:url" content="https://basesantaana.vercel.app/red">
+    <meta property="og:image" content="https://basesantaana.vercel.app/og-image.jpg">
+    <meta name="theme-color" content="#0277bd">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/style.css">
+    <script>
+        try { if (localStorage.getItem('theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+    </script>
+</head>
+<body class="pagina-red">
+    <header class="red-cabecera">
+        <a class="red-cabecera__marca" href="/">Santa Ana Guía</a>
+        <a class="red-cabecera__volver" href="/">🔍 Buscar en la guía</a>
+    </header>
+
+    <main class="red-contenedor">
+        <h1 class="red-titulo">🔄 La red del barrio</h1>
+        <p class="red-bajada">Lo que se compra en el barrio, <strong>vuelve al barrio</strong>. Cada punto es un vecino de la guía; cada hilo, alguien que le compra o lo recomienda a otro.</p>
+
+        <div class="red-numeros" id="red-numeros" aria-live="polite"></div>
+
+        <figure class="red-lienzo">
+            <svg id="red-svg" viewBox="0 0 1000 1000" role="img" aria-labelledby="red-svg-titulo">
+                <title id="red-svg-titulo">Mapa de la red de vecinos que se compran entre sí</title>
+            </svg>
+            <figcaption class="red-ayuda">Tocá un punto para ver sus conexiones.</figcaption>
+        </figure>
+
+        <section class="red-detalle" id="red-detalle" hidden aria-live="polite"></section>
+
+        <section class="red-vacia" id="red-vacia" hidden>
+            <h2>🌱 La red recién empieza</h2>
+            <p>Todavía nadie marcó a quién le compra en el barrio. Si tenés una ficha, entrá en <strong>👤 Mi perfil → Editar → Le compro al barrio</strong> y marcá a tus proveedores, al almacén donde comprás o al plomero que llamás. Así cada uno suma clientes y la red empieza a girar.</p>
+            <a class="red-boton" href="/">Ir a la guía</a>
+        </section>
+
+        <section class="red-lista" id="red-destacados" hidden>
+            <h2>💚 Los más elegidos por otros vecinos</h2>
+            <ol id="red-ranking"></ol>
+        </section>
+
+        <section class="red-leyenda" id="red-leyenda" aria-label="Rubros"></section>
+    </main>
+
+    <script type="module" src="/red.js"></script>
+</body>
+</html>
