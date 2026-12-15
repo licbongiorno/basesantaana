@@ -119,6 +119,16 @@ try {
     await ctx.setOffline(false);
     ok(sinSenal === 1, 'sin conexión: abre de nuevo la página del profesional');
 
+    // Info útil del barrio: emergencias siempre, con enlace para llamar
+    await p.goto(`${BASE}/info-util`);
+    ok(await p.locator('a[href="tel:911"]').count() === 1 && await p.locator('.info-item').count() >= 7, 'info útil: números de emergencia para llamar');
+
+    // Informe de la guía en números
+    await p.goto(`${BASE}/informe`);
+    const filasRubro = await p.locator('.informe-tabla').nth(1).locator('tbody tr').count();
+    ok(filasRubro > 0 && await p.locator('[data-imprimir]').count() === 1, `informe: ${filasRubro} rubros y botón para imprimir`);
+    ok(!/wa\.me\/549|\+549/.test(await p.content()), 'informe: sin teléfonos de vecinos');
+
     // Administración: pide iniciar sesión
     await p.goto(`${BASE}/admin`);
     await p.waitForSelector('#adm-ingresar', { timeout: 20000 });

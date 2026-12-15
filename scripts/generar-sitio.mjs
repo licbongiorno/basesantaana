@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional, enlaceInvitacion } from '../rubros.js';
 import { paginaSobre, paginaSumate, paginaPreguntas, paginaPrivacidad, navInstitucional } from './paginas-institucionales.mjs';
 import { ZONAS, urlZona, conexiones } from '../ficha.js';
+import { paginaInforme } from './informe.mjs';
+import { htmlInfoUtil } from '../info-util.js';
 import { htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, estaOculto, logoDe, fotosDe, leerHorarios, tieneUbicacion, enlaceWeb, DIAS } from '../ficha.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +26,7 @@ const PROYECTO = 'directorio-santa-ana';
 const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
 const LUGAR = 'Villa Parque Santa Ana';
 
-const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'ficha.js', 'formulario-ficha.js', 'mapa.js', 'mensaje.js', 'agenda.js', 'red.html', 'red.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'ficha.js', 'formulario-ficha.js', 'mapa.js', 'mensaje.js', 'agenda.js', 'red.html', 'red.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js', 'info-util.js',
     'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
 const CARPETAS = ['img'];
 
@@ -53,13 +55,45 @@ async function leerServicios() {
         const json = await res.json();
         for (const d of json.documents || []) {
             const campos = Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, valor(v)]));
-            docs.push({ ...campos, id: d.name.split('/').pop(), actualizado: campos.ultimaActualizacion || new Date(d.updateTime) });
+            docs.push({ ...campos, id: d.name.split('/').pop(), creado: new Date(d.createTime), actualizado: campos.ultimaActualizacion || new Date(d.updateTime) });
         }
         token = json.nextPageToken || '';
     } while (token);
     return docs
         .filter(d => d.nombre && d.whatsapp && !estaOculto(d))
         .map(d => ({ ...d, rubro: rubroCanonico(d.categoria) }));
+}
+
+// Colecciones públicas secundarias (agenda, info útil). Si no se pueden leer
+// (por ejemplo, reglas todavía sin publicar), se sigue sin ellas.
+async function leerColeccion(nombre) {
+    try {
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${PROYECTO}/databases/(default)/documents/${nombre}?pageSize=300&key=${API_KEY}`);
+        if (!res.ok) { console.warn(`Aviso: no se pudo leer "${nombre}" (${res.status}); se publica sin esos datos.`); return []; }
+        const json = await res.json();
+        return (json.documents || []).map(d => ({ ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, valor(v)])), id: d.name.split('/').pop() }));
+    } catch (e) {
+        console.warn(`Aviso: no se pudo leer "${nombre}": ${e.message}`);
+        return [];
+    }
+}
+
+function paginaInfoUtil(entradas) {
+    return {
+        ruta: '/info-util',
+        titulo: `Info útil de ${LUGAR}: teléfonos y servicios | Santa Ana Guía`,
+        descripcion: `Teléfonos de emergencia, salud, farmacias, Municipalidad y servicios públicos de ${LUGAR}, Córdoba, en un solo lugar.`,
+        cuerpo: `
+        <article class="texto-largo info-util">
+            <h1 class="pagina-titulo">Info útil del barrio</h1>
+            <p class="pagina-intro">Teléfonos y datos de ${LUGAR} en un solo lugar. Tocá un número para llamar.</p>
+            <div id="info-util-lista">${htmlInfoUtil(entradas, esc)}
+            </div>
+            <p class="info-util__nota">Los números de emergencia son nacionales y de la provincia de Córdoba, gratuitos y atienden las 24 horas. ¿Falta un dato o alguno cambió? <a href="https://wa.me/5493516575261?text=${encodeURIComponent('Hola, quiero sumar o corregir un dato en Info útil del barrio de Santa Ana Guía')}" target="_blank" rel="noopener noreferrer">Avisanos por WhatsApp</a>.</p>
+        </article>
+        <script type="module" src="/info-util.js"></script>`,
+        datos: [],
+    };
 }
 
 // ---------- Utilidades ----------
@@ -388,6 +422,9 @@ async function escribir(rel, contenido) {
 async function main() {
     const perfiles = await leerServicios();
     if (perfiles.length === 0) throw new Error('No se leyó ningún profesional: no se publica un sitio vacío.');
+    const [eventos, infoUtil] = await Promise.all([leerColeccion('eventos'), leerColeccion('info_util')]);
+    const ahora = new Date();
+    const eventosProximos = eventos.filter(e => e.fecha instanceof Date && e.fecha.getTime() > ahora.getTime() - 864e5).length;
 
     await fs.rm(DIST, { recursive: true, force: true });
     await fs.mkdir(DIST, { recursive: true });
@@ -421,6 +458,8 @@ async function main() {
         paginaSumate({ lugar: LUGAR }),
         paginaPreguntas(),
         paginaPrivacidad(),
+        paginaInfoUtil(infoUtil),
+        paginaInforme({ perfiles, lugar: LUGAR, eventos: eventosProximos, ahora }),
     ];
     for (const i of institucionales) {
         await escribir(`${i.ruta.slice(1)}.html`, pagina({ titulo: i.titulo, descripcion: i.descripcion, ruta: i.ruta, cuerpo: i.cuerpo, datos: i.datos }));
@@ -429,7 +468,7 @@ async function main() {
     await escribir('404.html', pagina404());
     const extras = [
         ...zonas.map(z => ({ ruta: urlZona(z.slug), prioridad: '0.7' })),
-        ...institucionales.map(i => ({ ruta: i.ruta, prioridad: '0.4', fecha: new Date('2026-12-15') })),
+        ...institucionales.map(i => ({ ruta: i.ruta, prioridad: i.ruta === '/info-util' ? '0.6' : '0.4', fecha: ['/informe', '/info-util'].includes(i.ruta) ? ahora : new Date('2026-12-15') })),
     ];
     await escribir('sitemap.xml', sitemap(perfiles, rubrosConDatos, extras));
 

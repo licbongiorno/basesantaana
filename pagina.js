@@ -186,3 +186,6 @@ if (btnCompartir) {
         }
     });
 }
+
+// Informe (/informe): imprimir o guardar en PDF
+document.querySelector('[data-imprimir]')?.addEventListener('click', () => window.print());
