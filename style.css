@@ -1254,3 +1254,15 @@ body.pagina-red { background: var(--bg-color); color: var(--text-color); }
     .dashboard-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
     .dashboard-tabs .tab-btn { flex: 1 0 auto; padding: .7rem .5rem; font-size: .92rem; white-space: nowrap; }
 }
+/* Acceso a la red del barrio, al pie de la portada */
+.footer-red {
+    display: grid; grid-template-columns: auto 1fr; column-gap: .7rem; align-items: center; text-align: left;
+    max-width: 460px; margin: 0 auto 1.4rem; padding: .9rem 1.1rem; border-radius: 16px; text-decoration: none;
+    font-size: 1.6rem; color: var(--text-color); background: var(--card-bg); box-shadow: var(--shadow-sm);
+    border: 2px solid transparent;
+    background: linear-gradient(var(--card-bg), var(--card-bg)) padding-box,
+                conic-gradient(from 200deg, #ff595e, #ff924c, #ffca3a, #8ac926, #1982c4, #4267ac, #ff595e) border-box;
+}
+.footer-red span { font-size: 1rem; font-weight: 800; }
+.footer-red small { font-size: .8rem; color: var(--text-muted); line-height: 1.35; }
+.footer-red span, .footer-red small { grid-column: 2; }
