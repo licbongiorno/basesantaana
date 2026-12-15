@@ -4,7 +4,7 @@
 // formulario y llama a estas funciones al abrir, completar y guardar.
 // ==========================================
 
-import { DIAS, PAGOS, ESTADOS, FOTOS_ACTIVAS, MAX_FOTOS, leerHorarios, escribirHorarios, urlFoto, nombreFotoValido, tieneUbicacion } from './ficha.js';
+import { DIAS, PAGOS, ESTADOS, FOTOS_ACTIVAS, MAX_FOTOS, MAX_COMPRAS, MAX_BENEFICIO, leerHorarios, escribirHorarios, urlFoto, nombreFotoValido, tieneUbicacion, compraADe } from './ficha.js';
 import { selectorUbicacion, buscarDireccion } from './mapa.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,6 +21,49 @@ let selector = null;           // mapa del formulario (se crea la primera vez qu
 let logo = null;               // { nombre } ya subido, o { blob, url } nuevo, o null
 let fotos = [];                // igual que logo, hasta MAX_FOTOS
 let aBorrar = [];              // nombres de archivos que se quitaron (se borran al guardar)
+let compras = new Set();       // ids de las fichas a las que le compra
+let fichaActual = null;        // id de la ficha que se edita (no se puede elegir a sí misma)
+
+// ---------- Le compro al barrio ----------
+const sinAcentos = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function pintarCompras() {
+    const cont = $('lista-compras');
+    if (!cont) return;
+    const todas = (contexto?.servicios?.() || []).filter(p => p.id && p.id !== fichaActual);
+    const q = sinAcentos($('buscar-compras')?.value).trim();
+    const coincide = (p) => !q || sinAcentos(`${p.nombre} ${p.categoria}`).includes(q);
+    // Primero las elegidas, después el resto por nombre
+    const lista = todas.filter(p => compras.has(p.id) || coincide(p))
+        .sort((a, b) => (compras.has(b.id) - compras.has(a.id)) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    cont.innerHTML = lista.length ? lista.slice(0, 60).map(p => `
+        <label class="lista-compras__item${compras.has(p.id) ? ' activo' : ''}">
+            <input type="checkbox" value="${esc(p.id)}" ${compras.has(p.id) ? 'checked' : ''}>
+            <span><strong>${esc(p.nombre)}</strong><small>${esc(p.categoria)}</small></span>
+        </label>`).join('') : '<p class="ficha-form__ayuda">No hay vecinos con esa búsqueda.</p>';
+    const cuenta = $('compras-cuenta');
+    if (cuenta) cuenta.textContent = compras.size ? `Elegiste ${compras.size} de ${MAX_COMPRAS}.` : '';
+}
+
+function iniciarCompras() {
+    const cont = $('lista-compras');
+    if (!cont) return;
+    cont.addEventListener('change', (e) => {
+        const c = e.target.closest('input[type=checkbox]');
+        if (!c) return;
+        if (c.checked && compras.size >= MAX_COMPRAS) {
+            c.checked = false;
+            contexto?.aviso?.(`Podés elegir hasta ${MAX_COMPRAS} vecinos.`);
+            return;
+        }
+        c.checked ? compras.add(c.value) : compras.delete(c.value);
+        c.closest('label')?.classList.toggle('activo', c.checked);
+        const cuenta = $('compras-cuenta');
+        if (cuenta) cuenta.textContent = compras.size ? `Elegiste ${compras.size} de ${MAX_COMPRAS}.` : '';
+    });
+    $('buscar-compras')?.addEventListener('input', pintarCompras);
+}
 
 // ---------- Horarios ----------
 function pintarHorarios() {
@@ -211,8 +254,8 @@ async function subirFotos(uid) {
 }
 
 // ---------- API para app.js ----------
-export function iniciarFormularioFicha({ app, aviso, uid }) {
-    contexto = { app, aviso, uid };
+export function iniciarFormularioFicha({ app, aviso, uid, servicios }) {
+    contexto = { app, aviso, uid, servicios };
     const pagos = $('opciones-pagos');
     if (pagos) pagos.innerHTML = PAGOS.map(([v, ico, txt]) =>
         `<label class="ficha-form__pago"><input type="checkbox" name="pagos" value="${v}"> ${ico} ${txt}</label>`).join('');
@@ -223,6 +266,7 @@ export function iniciarFormularioFicha({ app, aviso, uid }) {
     iniciarHorarios();
     iniciarMapa();
     iniciarFotos();
+    iniciarCompras();
     cargarEnFormulario({});
 }
 
@@ -246,6 +290,11 @@ export function cargarEnFormulario(data) {
     fotos = (Array.isArray(data.fotos) ? data.fotos : []).filter(nombreFotoValido).slice(0, MAX_FOTOS).map(nombre => ({ nombre }));
     aBorrar = [];
     pintarFotos();
+    fichaActual = data.id || null;
+    compras = new Set(compraADe(data));
+    if ($('buscar-compras')) $('buscar-compras').value = '';
+    pintarCompras();
+    $('beneficio').value = typeof data.beneficio === 'string' ? data.beneficio : '';
     const cuenta = $('descripcion-cuenta');
     if (cuenta) cuenta.textContent = ($('descripcion').value || '').length;
 }
@@ -265,6 +314,8 @@ export async function leerDelFormulario(uid) {
         delivery: $('delivery').checked,
         pagos: [...document.querySelectorAll('#opciones-pagos input:checked')].map(i => i.value),
         estado: $('estado').value || 'activo',
+        compraA: [...compras].filter(id => id !== fichaActual).slice(0, MAX_COMPRAS),
+        beneficio: $('beneficio').value.trim().slice(0, MAX_BENEFICIO),
     };
     if (datos.telefono.length < 6) datos.telefono = '';
     if (FOTOS_ACTIVAS) Object.assign(datos, await subirFotos(uid));

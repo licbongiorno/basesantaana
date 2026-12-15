@@ -137,6 +137,7 @@
             <button class="filter-btn" data-filter="domicilio">🏠 A Domicilio</button>
             <button class="filter-btn" data-filter="abierto">🟢 Abierto ahora</button>
             <button class="filter-btn" data-filter="delivery">🛵 Delivery</button>
+            <button class="filter-btn" data-filter="beneficios">🎁 Beneficios</button>
             <button class="filter-btn" data-filter="tarjeta">💳 Tarjeta / MP</button>
             <button class="filter-btn" data-filter="favoritos">❤️ Guardados</button>
             <label class="sr-only" for="filtro-rubro">Filtrar por rubro</label>
@@ -148,6 +149,13 @@
 
     <main class="container">
         <div id="vista-directorio">
+            <section id="agenda-barrio" class="agenda" aria-labelledby="agenda-titulo" hidden>
+                <div class="agenda__encabezado">
+                    <h2 id="agenda-titulo" class="agenda__titulo">📅 Agenda del barrio</h2>
+                    <a class="agenda__red" href="/red">🔄 Ver la red de vecinos</a>
+                </div>
+                <div class="agenda__lista"></div>
+            </section>
             <div class="barra-resultados" id="barra-resultados">
                 <p id="conteo-resultados" class="conteo-resultados" aria-live="polite"></p>
                 <label class="sr-only" for="orden">Ordenar</label>
@@ -205,6 +213,7 @@
                 <div class="dashboard-tabs">
                     <button id="tab-mis-anuncios" class="tab-btn active">Mis Anuncios</button>
                     <button id="tab-mis-favoritos" class="tab-btn">Favoritos ❤️</button>
+                    <button id="tab-mis-eventos" class="tab-btn">Agenda 📅</button>
                 </div>
 
                 <div id="contenido-mis-anuncios">
@@ -215,6 +224,8 @@
                 <div id="contenido-mis-favoritos" class="hidden">
                     <div id="lista-mis-favoritos" class="lista-panel"></div>
                 </div>
+
+                <div id="contenido-mis-eventos" class="hidden"></div>
             </div>
 
             <div id="seccion-formulario" class="hidden">
@@ -305,6 +316,22 @@
                     </fieldset>
 
                     <fieldset class="ficha-form">
+                        <legend>🎁 Beneficio para vecinos</legend>
+                        <p class="ficha-form__ayuda">Una promo para quien te encuentra en la guía. Aparece en tu ficha y en el filtro "Beneficios".</p>
+                        <label class="sr-only" for="beneficio">Beneficio</label>
+                        <input type="text" id="beneficio" maxlength="120" placeholder="Ej: 10% de descuento mencionando Santa Ana Guía">
+                    </fieldset>
+
+                    <fieldset class="ficha-form">
+                        <legend>🔄 Le compro al barrio</legend>
+                        <p class="ficha-form__ayuda">Marcá a qué vecinos de la guía les comprás o contratás. En su ficha va a aparecer que los recomendás, y se suman a <a href="/red" target="_blank" rel="noopener">la red del barrio</a>. Hasta 30.</p>
+                        <label class="sr-only" for="buscar-compras">Buscar vecinos</label>
+                        <input type="search" id="buscar-compras" placeholder="🔍 Buscar por nombre o rubro" autocomplete="off">
+                        <p id="compras-cuenta" class="ficha-form__cuenta" aria-live="polite"></p>
+                        <div id="lista-compras" class="lista-compras" role="group" aria-label="Vecinos a los que les compro"></div>
+                    </fieldset>
+
+                    <fieldset class="ficha-form">
                         <legend>👁 Estado de tu ficha</legend>
                         <label class="sr-only" for="estado">Estado</label>
                         <select id="estado"></select>
@@ -367,6 +394,7 @@
                 <button type="button" data-filtro-rapido="online">💻 Online</button>
                 <button type="button" data-filtro-rapido="abierto">🟢 Abierto ahora</button>
                 <button type="button" data-filtro-rapido="delivery">🛵 Delivery</button>
+                <button type="button" data-filtro-rapido="beneficios">🎁 Beneficios</button>
                 <button type="button" data-filtro-rapido="tarjeta">💳 Tarjeta / MP</button>
                 <button type="button" data-filtro-rapido="favoritos">❤️ Guardados</button>
             </div>
@@ -376,11 +404,13 @@
             </div>
             <div id="bsheet-grid" class="bsheet-grid" role="tabpanel"></div>
             <button type="button" class="bsheet-todos" data-rubro="">📋 Ver todos</button>
+            <a class="bsheet-sumar" href="/red">🔄 Ver la red del barrio</a>
             <a class="bsheet-sumar" href="https://wa.me/5493516575261?text=Hola,%20tengo%20una%20sugerencia%20para%20el%20directorio" target="_blank" rel="noopener noreferrer">💡 ¿Falta un rubro? Sugerilo</a>
         </div>
     </div>
 
     <footer class="footer">
+        <a class="footer-red" href="/red">🔄 <span>La red del barrio</span><small>Mirá quién le compra a quién: lo que se compra en el barrio, vuelve al barrio.</small></a>
         <p>Hecho con ❤️ para el barrio por <strong>Nico Bongiorno</strong></p>
     <!-- Crédito de diseño web: Lic. Nicolás Bongiorno -->
 <div class="nb-credit-wrap">

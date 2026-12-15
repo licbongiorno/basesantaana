@@ -142,4 +142,31 @@ await t('admin borra un anuncio ajeno', ok(deleteDoc(doc(jefa,'servicios','s3'))
 await t('crear con fechaAlta del servidor', ok(addDoc(collection(ana,'servicios'), { ...form('ana'), fechaAlta: serverTimestamp() })));
 await t('fechaAlta inventada falla', no(addDoc(collection(ana,'servicios'), { ...form('ana'), fechaAlta: new Date('2020-01-01') })));
 await t('no se puede agregar fechaAlta al editar', no(updateDoc(doc(ana,'servicios','s2'), { fechaAlta: serverTimestamp() })));
+// Economía circular: a quién le compra y beneficio
+await t('guardar a quién le compro y un beneficio', ok(updateDoc(doc(ana,'servicios','s2'), { compraA: ['s1','s9'], beneficio: '10% mencionando la guía', ultimaActualizacion: serverTimestamp() })));
+await t('más de 30 compras falla', no(updateDoc(doc(ana,'servicios','s2'), { compraA: Array.from({length:31}, (_, i) => 'x'+i), ultimaActualizacion: serverTimestamp() })));
+await t('compraA que no es lista falla', no(updateDoc(doc(ana,'servicios','s2'), { compraA: 's1', ultimaActualizacion: serverTimestamp() })));
+await t('beneficio de más de 120 falla', no(updateDoc(doc(ana,'servicios','s2'), { beneficio: 'x'.repeat(121), ultimaActualizacion: serverTimestamp() })));
+await t('otro no puede cambiar a quién le compro', no(updateDoc(doc(beto,'servicios','s2'), { compraA: [], ultimaActualizacion: serverTimestamp() })));
+
+// Agenda del barrio
+const enDias = (n) => new Date(Date.now() + n * 864e5);
+const evento = (uid, extra = {}) => ({ titulo: 'Feria de emprendedores', fecha: enDias(5), lugar: 'Plaza', descripcion: 'Vení', servicioId: 's2', usuarioId: uid, creado: serverTimestamp(), ...extra });
+await t('cualquiera ve la agenda', ok(getDocs(collection(anon,'eventos'))));
+await t('dueña de una ficha publica un evento', ok(setDoc(doc(ana,'eventos','e1'), evento('ana'))));
+await t('sin cuenta no publica', no(setDoc(doc(anon,'eventos','e2'), evento('ana'))));
+await t('no se publica a nombre de una ficha ajena', no(setDoc(doc(beto,'eventos','e3'), evento('beto'))));
+await t('no se publica a nombre de otra persona', no(setDoc(doc(beto,'eventos','e4'), evento('ana'))));
+await t('ficha inexistente falla', no(setDoc(doc(ana,'eventos','e5'), evento('ana', { servicioId: 'nada' }))));
+await t('evento de hace un mes falla', no(setDoc(doc(ana,'eventos','e6'), evento('ana', { fecha: enDias(-30) }))));
+await t('evento a más de un año falla', no(setDoc(doc(ana,'eventos','e7'), evento('ana', { fecha: enDias(400) }))));
+await t('título muy corto falla', no(setDoc(doc(ana,'eventos','e8'), evento('ana', { titulo: 'ab' }))));
+await t('campo extra falla', no(setDoc(doc(ana,'eventos','e9'), evento('ana', { destacado: true }))));
+await t('fecha de creación inventada falla', no(setDoc(doc(ana,'eventos','e10'), evento('ana', { creado: new Date() }))));
+await t('la dueña edita su evento', ok(updateDoc(doc(ana,'eventos','e1'), { titulo: 'Feria de verano' })));
+await t('otro no edita el evento', no(updateDoc(doc(beto,'eventos','e1'), { titulo: 'Hackeado' })));
+await t('otro no borra el evento', no(deleteDoc(doc(beto,'eventos','e1'))));
+await t('la dueña borra su evento', ok(deleteDoc(doc(ana,'eventos','e1'))));
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(),'eventos','e20'), { ...evento('ana'), creado: new Date() }); });
+await t('admin borra un evento ajeno', ok(deleteDoc(doc(jefa,'eventos','e20'))));
 console.log(r.join('\n')); await env.cleanup(); process.exit(r.some(x=>x.startsWith('FAIL'))?1:0);

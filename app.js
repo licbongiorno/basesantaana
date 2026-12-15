@@ -5,7 +5,7 @@ import { RUBROS, GRUPOS_RUBROS, iconoRubro, rubroCanonico, urlRubro, urlProfesio
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import * as fsLite from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { abrirReporte } from "./reportar.js";
-import { htmlFichaExtra, textoConFormato, pintarAbiertos, estadoApertura, estaOculto, logoDe, tieneUbicacion, distanciaKm } from "./ficha.js";
+import { htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, pintarAbiertos, estadoApertura, estaOculto, logoDe, tieneUbicacion, distanciaKm } from "./ficha.js";
 import { yaRecomendo, alternarRecomendacion, pintarBoton } from "./recomendar.js";
 import { activarAppCheck } from "./appcheck.js";
 
@@ -549,7 +549,7 @@ async function subirFichasPendientes() {
 let formFichaPromesa = null;
 function cargarFormFicha() {
     formFichaPromesa ??= import('./formulario-ficha.js').then(m => {
-        m.iniciarFormularioFicha({ app, aviso: mostrarToast, uid: () => usuarioActual && usuarioActual.uid });
+        m.iniciarFormularioFicha({ app, aviso: mostrarToast, uid: () => usuarioActual && usuarioActual.uid, servicios: () => EstadoDirectorio.getServicios() });
         return m;
     });
     return formFichaPromesa;
@@ -630,27 +630,60 @@ const tabFavoritos = document.getElementById('tab-mis-favoritos');
 const contAnuncios = document.getElementById('contenido-mis-anuncios');
 const contFavoritos = document.getElementById('contenido-mis-favoritos');
 
-if(tabAnuncios && tabFavoritos) {
-    tabAnuncios.addEventListener('click', () => {
-        tabAnuncios.classList.add('active');
-        tabFavoritos.classList.remove('active');
-        contAnuncios.classList.remove('hidden');
-        contFavoritos.classList.add('hidden');
-    });
+const tabEventos = document.getElementById('tab-mis-eventos');
+const contEventos = document.getElementById('contenido-mis-eventos');
 
+// Pestañas de Mi perfil: Mis Anuncios, Favoritos y Agenda
+function elegirPestana(tab) {
+    [[tabAnuncios, contAnuncios], [tabFavoritos, contFavoritos], [tabEventos, contEventos]].forEach(([t, c]) => {
+        if (!t || !c) return;
+        t.classList.toggle('active', t === tab);
+        c.classList.toggle('hidden', t !== tab);
+    });
+}
+
+if(tabAnuncios && tabFavoritos) {
+    tabAnuncios.addEventListener('click', () => elegirPestana(tabAnuncios));
     tabFavoritos.addEventListener('click', () => {
-        tabFavoritos.classList.add('active');
-        tabAnuncios.classList.remove('active');
-        contFavoritos.classList.remove('hidden');
-        contAnuncios.classList.add('hidden');
+        elegirPestana(tabFavoritos);
         renderizarMisFavoritosDash();
     });
+}
+if (tabEventos) {
+    tabEventos.addEventListener('click', () => {
+        elegirPestana(tabEventos);
+        if (!usuarioActual) return;
+        Promise.all([import('./agenda.js'), promesaMisServicios]).then(([m]) => m.pintarMisEventos({
+            app, contenedor: contEventos, uid: usuarioActual.uid, misFichas: misServicios,
+            aviso: mostrarToast, alCambiar: cargarAgenda,
+        })).catch(() => mostrarToast('⚠️ No se pudo abrir la agenda.'));
+    });
+}
+
+// Franja "Agenda del barrio" de la portada (se carga sin frenar la lista)
+function cargarAgenda() {
+    const contenedor = document.getElementById('agenda-barrio');
+    if (!contenedor) return;
+    import('./agenda.js').then(m => m.pintarAgenda({
+        app, contenedor,
+        servicios: () => EstadoDirectorio.getServicios(),
+        alAbrirFicha: (id) => abrirModal(id),
+        alPublicar: () => { abrirPanelGestion(); if (usuarioActual && tabEventos) tabEventos.click(); },
+    })).catch(() => {});
 }
 
 // Anuncios del usuario (para armar su código QR)
 const misServicios = new Map();
 
-async function mostrarDashboard() {
+// Se resuelve cuando terminan de cargar "Mis Anuncios" (la Agenda los necesita)
+let promesaMisServicios = Promise.resolve();
+
+function mostrarDashboard() {
+    promesaMisServicios = cargarDashboard();
+    return promesaMisServicios;
+}
+
+async function cargarDashboard() {
     if(seccionFormulario) seccionFormulario.classList.add('hidden');
     if(seccionDashboard) seccionDashboard.classList.remove('hidden');
     if(tabAnuncios) tabAnuncios.click();
@@ -759,7 +792,7 @@ window.editarServicio = async function(id) {
             document.getElementById('urgencias').checked = data.urgencias || false;
             document.getElementById('presupuesto').checked = data.presupuesto || false;
             // Si quedaron datos sin subir en este celular, se muestran para no perderlos
-            (await cargarFormFicha()).cargarEnFormulario({ ...data, ...(leerFichaPendiente(id) || {}) });
+            (await cargarFormFicha()).cargarEnFormulario({ ...data, ...(leerFichaPendiente(id) || {}), id });
         } else {
             mostrarToast("⚠️ El servicio no existe o fue borrado.");
             mostrarDashboard();
@@ -1129,6 +1162,8 @@ window.abrirModal = function(id) {
 
             ${htmlFichaExtra(data, sanitize)}
 
+            ${htmlRedFicha({ ...data, id }, EstadoDirectorio.getServicios(), sanitize, (x) => urlProfesional(x.id, x.nombre))}
+
             <div class="info-extra info-extra--modal">
                 <p class="modal-dato"><strong>Modalidad:</strong> ${sanitize(data.ubicacion || 'Consultar')}</p>
                 ${data.horario ? `<p class="modal-dato"><strong>Horario:</strong> ${sanitize(data.horario)}</p>` : ''}
@@ -1296,6 +1331,13 @@ if (listaServicios) {
 
 if (modalBody) {
     modalBody.addEventListener('click', (e) => {
+        // Un vecino de "Su red en el barrio": se abre su ficha acá mismo
+        const chipRed = e.target.closest('.red-chip[data-red-id]');
+        if (chipRed && EstadoDirectorio.getServicio(chipRed.dataset.redId)) {
+            e.preventDefault();
+            abrirModal(chipRed.dataset.redId);
+            return;
+        }
         const btnFavModal = e.target.closest('#btn-fav-modal');
         const btnShareModal = e.target.closest('.btn-share');
         const btnWaModal = e.target.closest('.btn-wa-flotante-modal');
@@ -1468,7 +1510,8 @@ async function cargarServicios() {
             const categoriaNorm = quitarAcentos(`${data.categoria} ${data.categoriaOriginal}`.toLowerCase());
             const descripcionNorm = quitarAcentos((data.descripcion || "").toLowerCase());
             const zonaNorm = quitarAcentos(`${data.zona || ''} ${data.ubicacion || ''} ${data.direccion || ''}`.toLowerCase());
-            data.texto_normalizado = `${nombreNorm} ${categoriaNorm} ${descripcionNorm} ${zonaNorm}`;
+            const beneficioNorm = quitarAcentos(beneficioDe(data).toLowerCase());
+            data.texto_normalizado = `${nombreNorm} ${categoriaNorm} ${descripcionNorm} ${zonaNorm} ${beneficioNorm}`;
             
             datosParaEstado.push(data);
             
@@ -1509,6 +1552,7 @@ async function cargarServicios() {
                     <span>📍 ${sanitize(data.direccion || data.ubicacion || 'Consultar')}</span>
                     ${data.horario ? `<span>🕒 ${sanitize(data.horario)}</span>` : ''}
                     ${data.delivery === true ? '<span>🛵 Delivery</span>' : ''}
+                    ${beneficioDe(data) ? '<span class="tarjeta-beneficio">🎁 Beneficio</span>' : ''}
                     ${selloRecomendaciones(data.recomendaciones)}
                 </div>
 
@@ -1559,6 +1603,7 @@ async function cargarServicios() {
         if (selectOrden && selectOrden.value) ordenarTarjetas();
         
         serviciosCargados = true; 
+        cargarAgenda();
 
         const urlParams = new URLSearchParams(window.location.search);
         
@@ -1617,6 +1662,7 @@ function aplicarFiltros() {
         if (filtroActivo === 'abierto')   coincideFiltroRapido = estadoApertura(servicio.horarios)?.abierto === true;
         if (filtroActivo === 'delivery')  coincideFiltroRapido = servicio.delivery === true;
         if (filtroActivo === 'favoritos') coincideFiltroRapido = favoritosFiltro.has(servicio.id);
+        if (filtroActivo === 'beneficios') coincideFiltroRapido = !!beneficioDe(servicio);
         if (filtroActivo === 'tarjeta')   coincideFiltroRapido = Array.isArray(servicio.pagos) && servicio.pagos.some(m => ['mercadopago', 'debito', 'credito', 'cuentadni'].includes(m));
         
         if ((coincideTexto || terminosBusqueda.length === 0) && coincideFiltroRapido && coincideRubro) {
@@ -1635,6 +1681,8 @@ function aplicarFiltros() {
             const titulo = msjSinResultados.querySelector('.sin-resultados__titulo strong');
             if (titulo) titulo.textContent = filtroActivo === 'favoritos' && !textoBusqueda && !rubroActivo
                 ? 'Todavía no guardaste a nadie. Tocá el ❤️ de una ficha para tenerla a mano.'
+                : filtroActivo === 'beneficios' && !textoBusqueda && !rubroActivo
+                ? 'Todavía nadie cargó un beneficio para vecinos. Se suma desde 👤 Mi perfil → Beneficio.'
                 : filtroActivo === 'tarjeta' && !textoBusqueda && !rubroActivo
                 ? 'Todavía nadie cargó que acepta Mercado Pago o tarjeta. Se suma desde 👤 Mi perfil → Envíos y pagos.'
                 : filtroActivo === 'abierto' && !textoBusqueda

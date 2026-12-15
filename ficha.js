@@ -202,10 +202,51 @@ export function textoConFormato(texto, esc) {
 // ---------- HTML de la ficha ----------
 // Bloques extra del perfil (modal de la guía y página generada). "esc" escapa
 // texto para HTML; cada llamador pasa el suyo.
+// ---------- Economía circular: a quién le compra cada uno, y beneficios ----------
+export const MAX_COMPRAS = 30;
+export const MAX_BENEFICIO = 120;
+const ID_FICHA = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** Ids de las fichas a las que esta le compra (sin repetir y sin sí misma). */
+export function compraADe(p) {
+    if (!p || !Array.isArray(p.compraA)) return [];
+    return [...new Set(p.compraA.filter(id => typeof id === 'string' && ID_FICHA.test(id) && id !== p.id))].slice(0, MAX_COMPRAS);
+}
+
+export const beneficioDe = (p) => (p && typeof p.beneficio === 'string' ? p.beneficio.trim().slice(0, MAX_BENEFICIO) : '');
+
+/** Conexiones entre las fichas visibles: [{ de, a }] (de le compra a "a"). */
+export function conexiones(todas) {
+    const ids = new Set(todas.map(p => p.id));
+    return todas.flatMap(p => compraADe(p).filter(id => ids.has(id)).map(a => ({ de: p.id, a })));
+}
+
+/**
+ * Bloque "Su red en el barrio": a quién le compra y quiénes le compran.
+ * enlace(p) devuelve la dirección de la ficha de p.
+ */
+export function htmlRedFicha(p, todas, esc, enlace) {
+    const porId = new Map(todas.map(x => [x.id, x]));
+    const compra = compraADe(p).map(id => porId.get(id)).filter(Boolean);
+    const leCompran = todas.filter(x => x.id !== p.id && compraADe(x).includes(p.id));
+    if (!compra.length && !leCompran.length) return '';
+    const chips = (lista) => lista.map(x =>
+        `<a class="red-chip" href="${esc(enlace(x))}" data-red-id="${esc(x.id)}">${esc(x.nombre)}<small>${esc(x.categoria || '')}</small></a>`).join('');
+    return `<div class="ficha-bloque ficha-red">
+            <h3 class="ficha-bloque__titulo">🔄 Su red en el barrio</h3>
+            ${leCompran.length ? `<p class="ficha-red__titulo">💚 ${leCompran.length === 1 ? 'Lo recomienda y le compra' : `Lo recomiendan y le compran ${leCompran.length} vecinos`}:</p><div class="ficha-red__chips">${chips(leCompran)}</div>` : ''}
+            ${compra.length ? `<p class="ficha-red__titulo">🛒 Le compra al barrio:</p><div class="ficha-red__chips">${chips(compra)}</div>` : ''}
+            <a class="ficha-red__ver" href="/red">Ver la red del barrio →</a>
+        </div>`;
+}
+
 export function htmlFichaExtra(p, esc) {
     const partes = [];
     const estado = ESTADOS.find(([v]) => v === p.estado);
     if (estado && estado[2]) partes.push(`<p class="ficha-estado">${esc(estado[2])}</p>`);
+
+    const beneficio = beneficioDe(p);
+    if (beneficio) partes.push(`<p class="ficha-beneficio"><strong>🎁 Beneficio para vecinos de la guía:</strong> ${esc(beneficio)}</p>`);
 
     const fotos = fotosDe(p);
     if (fotos.length) {
