@@ -7,7 +7,8 @@
 // ==========================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import {
-    getFirestore, collection, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, limit, writeBatch
+    getFirestore, collection, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, limit, writeBatch,
+    addDoc, setDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import {
     initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver,
@@ -16,6 +17,7 @@ import {
 import { rubroCanonico, urlProfesional } from "./rubros.js";
 import { MOTIVOS } from "./reportar.js";
 import { activarAppCheck } from "./appcheck.js";
+import { CATEGORIAS_INFO } from "./info-util.js";
 
 const app = initializeApp({
     apiKey: "AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ",
@@ -99,10 +101,11 @@ onAuthStateChanged(auth, async (usuario) => {
 let perfiles = new Map();
 
 async function panel(usuario) {
-    const [snapServicios, snapAvisos, snapBusquedas] = await Promise.all([
+    const [snapServicios, snapAvisos, snapBusquedas, snapInfo] = await Promise.all([
         getDocs(collection(db, 'servicios')),
         getDocs(query(collection(db, 'reportes'), orderBy('fecha', 'desc'), limit(300))),
         getDocs(query(collection(db, 'busquedas_sin_resultado'), orderBy('fecha', 'desc'), limit(500))),
+        getDocs(collection(db, 'info_util')).catch(() => null),
     ]);
     perfiles = new Map(snapServicios.docs.map(d => [d.id, { id: d.id, ...d.data() }]));
 
@@ -111,13 +114,131 @@ async function panel(usuario) {
         <section class="adm-seccion" id="adm-avisos"></section>
         <section class="adm-seccion" id="adm-viejos"></section>
         <section class="adm-seccion" id="adm-busquedas"></section>
+        <section class="adm-seccion" id="adm-info"></section>
         <section class="adm-seccion" id="adm-perfiles"></section>`;
     document.getElementById('adm-salir').addEventListener('click', () => signOut(auth));
 
     pintarAvisos(snapAvisos.docs);
     pintarViejos();
     pintarBusquedas(snapBusquedas.docs);
+    pintarInfo(snapInfo);
     pintarPerfiles();
+}
+
+// Info útil del barrio (/info-util): teléfonos y datos que carga la administración.
+// Los números de emergencia nacionales (911, 107…) ya vienen fijos en la página.
+function pintarInfo(snap) {
+    const caja = document.getElementById('adm-info');
+    if (!snap) {
+        caja.innerHTML = `<h2>🏛️ Info útil del barrio</h2><p class="adm-ayuda">No se pudo leer. Hace falta publicar las reglas nuevas de Firestore (se publican solas al pasar los cambios a main).</p>`;
+        return;
+    }
+    const entradas = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data() }]));
+    const nombreCategoria = Object.fromEntries(CATEGORIAS_INFO);
+    const opciones = CATEGORIAS_INFO.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('');
+
+    caja.innerHTML = `
+        <h2>🏛️ Info útil del barrio (${entradas.size})</h2>
+        <p class="adm-ayuda">Lo que cargues acá aparece en <a href="/info-util" target="_blank" rel="noopener">/info-util</a> al instante. Los números de emergencia (911, 100, 107, 103, 144, 102, 141) ya están siempre. Cargá solo datos confirmados (por ejemplo, con la Municipalidad).</p>
+        <div class="adm-lista-info"></div>
+        <form class="adm-form-info" style="display:grid;gap:.6rem;margin-top:1rem;border-top:1px solid var(--border-color);padding-top:1rem">
+            <h3 style="font-size:1rem" class="adm-form-info__titulo">➕ Agregar un dato</h3>
+            <input type="hidden" name="id">
+            <label>Nombre *<input class="adm-buscar" name="nombre" required minlength="2" maxlength="80" placeholder="Ej: Dispensario municipal"></label>
+            <label>Categoría *<select class="adm-buscar" name="categoria" required>${opciones}</select></label>
+            <label>Teléfono<input class="adm-buscar" name="telefono" maxlength="30" pattern="[0-9 ()+\-]*" placeholder="Ej: 03547 49-1234"></label>
+            <label>WhatsApp (solo números, con característica)<input class="adm-buscar" name="whatsapp" inputmode="numeric" pattern="([0-9]{8,15})?" maxlength="15" placeholder="Ej: 3511234567"></label>
+            <label>Dirección<input class="adm-buscar" name="direccion" maxlength="120"></label>
+            <label>Detalle (horario, qué atiende…)<input class="adm-buscar" name="detalle" maxlength="300"></label>
+            <label>Enlace (por ejemplo, farmacias de turno)<input class="adm-buscar" name="enlace" maxlength="300" placeholder="https://…"></label>
+            <label>Orden dentro de la categoría (0 = primero)<input class="adm-buscar" name="orden" type="number" min="0" max="999" value="0"></label>
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+                <button class="adm-boton" type="submit">Guardar</button>
+                <button class="adm-boton adm-boton--suave adm-info-cancelar" type="button" hidden>Cancelar edición</button>
+            </div>
+        </form>`;
+
+    const lista = caja.querySelector('.adm-lista-info');
+    const form = caja.querySelector('.adm-form-info');
+    const titulo = caja.querySelector('.adm-form-info__titulo');
+    const cancelar = caja.querySelector('.adm-info-cancelar');
+
+    const pintar = () => {
+        const filas = [...entradas.values()].sort((a, b) =>
+            CATEGORIAS_INFO.findIndex(c => c[0] === a.categoria) - CATEGORIAS_INFO.findIndex(c => c[0] === b.categoria)
+            || num(a.orden) - num(b.orden) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
+        lista.innerHTML = filas.map(e => `
+            <div class="adm-item" data-id="${esc(e.id)}">
+                <div class="adm-item__datos">
+                    <div class="adm-item__nombre">${esc(e.nombre)}</div>
+                    <div class="adm-item__sub">${esc(nombreCategoria[e.categoria] || e.categoria)}${e.telefono ? ` · 📞 ${esc(e.telefono)}` : ''}${e.whatsapp ? ` · 💬 ${esc(e.whatsapp)}` : ''}${e.actualizado ? ` · actualizado el ${fecha(e.actualizado)}` : ''}</div>
+                </div>
+                <div class="adm-item__acciones">
+                    <button class="adm-boton adm-boton--suave adm-info-editar">✏️ Editar</button>
+                    <button class="adm-boton adm-boton--peligro adm-info-borrar">Borrar</button>
+                </div>
+            </div>`).join('') || '<p>Todavía no cargaste datos. Empezá por la Municipalidad, el dispensario o la farmacia más cercana.</p>';
+    };
+    pintar();
+
+    const limpiar = () => {
+        form.reset();
+        form.elements.id.value = '';
+        titulo.textContent = '➕ Agregar un dato';
+        cancelar.hidden = true;
+    };
+    cancelar.addEventListener('click', limpiar);
+
+    lista.addEventListener('click', async (e) => {
+        const item = e.target.closest('.adm-item');
+        if (!item) return;
+        const entrada = entradas.get(item.dataset.id);
+        if (e.target.closest('.adm-info-editar')) {
+            ['id', 'nombre', 'categoria', 'telefono', 'whatsapp', 'direccion', 'detalle', 'enlace'].forEach(k => { form.elements[k].value = entrada[k] ?? ''; });
+            form.elements.orden.value = num(entrada.orden);
+            titulo.textContent = `✏️ Editando "${entrada.nombre}"`;
+            cancelar.hidden = false;
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        const borrar = e.target.closest('.adm-info-borrar');
+        if (borrar) {
+            if (!confirm(`¿Borrar "${entrada.nombre}" de Info útil?`)) return;
+            borrar.disabled = true;
+            try {
+                await deleteDoc(doc(db, 'info_util', entrada.id));
+                entradas.delete(entrada.id);
+                pintar();
+                aviso('🗑️ Dato borrado');
+            } catch (err) {
+                borrar.disabled = false;
+                aviso('⚠️ No se pudo borrar.');
+            }
+        }
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = form.elements;
+        const datos = { nombre: f.nombre.value.trim(), categoria: f.categoria.value, actualizado: serverTimestamp() };
+        ['telefono', 'whatsapp', 'direccion', 'detalle', 'enlace'].forEach(k => { const v = f[k].value.trim(); if (v) datos[k] = v; });
+        const orden = Math.min(999, Math.max(0, Math.round(Number(f.orden.value) || 0)));
+        if (orden) datos.orden = orden;
+        const boton = form.querySelector('button[type="submit"]');
+        boton.disabled = true;
+        try {
+            let id = f.id.value;
+            if (id) await setDoc(doc(db, 'info_util', id), datos);
+            else id = (await addDoc(collection(db, 'info_util'), datos)).id;
+            entradas.set(id, { ...datos, id, actualizado: null });
+            pintar();
+            limpiar();
+            aviso('✔ Guardado');
+        } catch (err) {
+            aviso('⚠️ No se pudo guardar. Revisá los datos (teléfono solo con números).');
+        } finally {
+            boton.disabled = false;
+        }
+    });
 }
 
 // Avisos de datos incorrectos, agrupados por perfil

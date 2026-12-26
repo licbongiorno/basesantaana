@@ -41,9 +41,10 @@ const escrituras = [];
 await ctx.route(/firestore\.googleapis\.com\/.*(:commit|\/Write\/)/, (r) => { escrituras.push(r.request().postData() || ''); r.abort(); });
 const pedidos = [];
 ctx.on('request', (r) => pedidos.push(r.url()));
-const p = await ctx.newPage();
+let p = await ctx.newPage();
 const errores = [];
-p.on('pageerror', (e) => errores.push(`${p.url()} → ${e.message}`));
+const anotarErrores = (pag) => pag.on('pageerror', (e) => errores.push(`${pag.url()} → ${e.message}`));
+anotarErrores(p);
 
 try {
     // Portada
@@ -123,6 +124,7 @@ try {
     await pm.focus('#modal-perfil a.btn-ig');
     const ataque = await pm.evaluate(() => ({ corrio: window.__malo === 1, atributo: document.querySelector('#modal-perfil a.btn-ig').hasAttribute('onfocus'), href: document.querySelector('#modal-perfil a.btn-ig').getAttribute('href') }));
     ok(!ataque.corrio && !ataque.atributo && ataque.href.includes('onfocus'), 'seguridad: el código escondido en Instagram queda como texto');
+    await ctxMalo.unrouteAll({ behavior: 'ignoreErrors' }); // puede quedar una consulta en curso
     await ctxMalo.close();
 
     // Panel: el inicio de sesión se carga al abrir "Publicar"
@@ -162,6 +164,26 @@ try {
     const sinSenal = await p.goto(BASE + rutaPerfil).then(() => p.locator('h1').count()).catch(() => 0);
     await ctx.setOffline(false);
     ok(sinSenal === 1, 'sin conexión: abre de nuevo la página del profesional');
+
+    // El resto va en una ventana limpia y sin service worker (ya se probó arriba):
+    // junto con el servidor simulado de Playwright, a veces la navegación queda
+    // trabada. Con un servidor de verdad no pasa.
+    await ctx.close();
+    const ctx2 = await navegador.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx2.route(BASE + '/**', servir);
+    await ctx2.route(/firestore\.googleapis\.com\/.*(:commit|\/Write\/)/, (r) => { escrituras.push(r.request().postData() || ''); r.abort(); });
+    p = await ctx2.newPage();
+    anotarErrores(p);
+
+    // Info útil del barrio: emergencias siempre, con enlace para llamar
+    await p.goto(`${BASE}/info-util`);
+    ok(await p.locator('a[href="tel:911"]').count() === 1 && await p.locator('.info-item').count() >= 7, 'info útil: números de emergencia para llamar');
+
+    // Informe de la guía en números
+    await p.goto(`${BASE}/informe`);
+    const filasRubro = await p.locator('.informe-tabla').nth(1).locator('tbody tr').count();
+    ok(filasRubro > 0 && await p.locator('[data-imprimir]').count() === 1, `informe: ${filasRubro} rubros y botón para imprimir`);
+    ok(!/wa\.me\/549|\+549/.test(await p.content()), 'informe: sin teléfonos de vecinos');
 
     // Administración: pide iniciar sesión
     await p.goto(`${BASE}/admin`);
