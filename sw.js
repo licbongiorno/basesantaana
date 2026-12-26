@@ -12,7 +12,7 @@ const VERSION = 'v2';
 const CACHE = `santa-ana-guia-${VERSION}`;
 
 const ESENCIALES = [
-    '/',
+    '/', '/buscar.js',
     '/app.js', '/rubros.js', '/ficha.js', '/reportar.js', '/recomendar.js', '/appcheck.js', '/pagina.js',
     '/style.css', '/manifest.webmanifest',
     '/img/logo-texto.png', '/img/icon-192.png', '/favicon.ico',

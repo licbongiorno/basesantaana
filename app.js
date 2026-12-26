@@ -1,10 +1,11 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { RUBROS, GRUPOS_RUBROS, iconoRubro, rubroCanonico, urlRubro, urlProfesional, enlaceInvitacion } from "./rubros.js";
+import { RUBROS, GRUPOS_RUBROS, iconoRubro, rubroCanonico, rubroSugerido, urlRubro, urlProfesional, enlaceInvitacion } from "./rubros.js";
 // Firestore "lite": un tercio del tamaño de la versión completa. No trae caché
 // offline propia; la reemplaza la copia de la lista que se guarda en este navegador.
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, serverTimestamp, setDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import * as fsLite from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 import { abrirReporte } from "./reportar.js";
+import { indexar, buscar } from "./buscar.js";
 import { completitudFicha, mesesSinActualizar, compraADe, htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, pintarAbiertos, estadoApertura, estaOculto, logoDe, tieneUbicacion, distanciaKm } from "./ficha.js";
 import { yaRecomendo, alternarRecomendacion, pintarBoton } from "./recomendar.js";
 import { activarAppCheck } from "./appcheck.js";
@@ -166,11 +167,11 @@ function pintarCorazones() {
 // ==========================================
 // UTILIDADES, TOAST Y CUSTOM CONFIRM
 // ==========================================
+// Texto de los usuarios → HTML seguro. Escapa también las comillas: si no, un
+// enlace con comillas podría salirse del atributo y meter código en la página.
 function sanitize(str) {
     if (!str) return '';
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+    return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function quitarAcentos(str) {
@@ -694,6 +695,7 @@ function htmlEstadoFicha(data) {
             <p class="estado-ficha__titulo">${porcentaje === 100 ? '🌟 ¡Tu ficha está completa!' : `Tu ficha está al <strong>${porcentaje}%</strong>`}</p>
             ${faltan.length ? `<p class="estado-ficha__ayuda">Para que te encuentren más, sumá:</p>
             <div class="estado-ficha__faltan">${faltan.map(f => `<button type="button" class="btn-editar-servicio estado-ficha__falta" data-id="${sanitize(data.id)}">${sanitize(f.texto)}</button>`).join('')}</div>` : ''}
+            ${rubroSugerido(data) ? `<p class="estado-ficha__recordatorio">📌 Tu ficha está en "Otros". Te van a encontrar mejor en <strong>${sanitize(rubroSugerido(data))}</strong>: <button type="button" class="btn-editar-servicio estado-ficha__link" data-id="${sanitize(data.id)}">cambiar el rubro</button>.</p>` : ''}
             ${logros.length ? `<p class="estado-ficha__logros">${logros.join(' · ')}</p>` : ''}
             ${meses >= 3 ? `<p class="estado-ficha__recordatorio">⏰ Hace ${meses} meses que no actualizás tu ficha. Revisá que tus datos, horarios y precios sigan al día: <button type="button" class="btn-editar-servicio estado-ficha__link" data-id="${sanitize(data.id)}">actualizar ahora</button>.</p>` : ''}
         </div>`;
@@ -1531,13 +1533,8 @@ async function cargarServicios() {
             data.categoriaOriginal = data.categoria || '';
             data.categoria = rubroCanonico(data.categoria);
             
-            const nombreNorm = quitarAcentos((data.nombre || "").toLowerCase());
-            const categoriaNorm = quitarAcentos(`${data.categoria} ${data.categoriaOriginal}`.toLowerCase());
-            const descripcionNorm = quitarAcentos((data.descripcion || "").toLowerCase());
-            const zonaNorm = quitarAcentos(`${data.zona || ''} ${data.ubicacion || ''} ${data.direccion || ''}`.toLowerCase());
-            const beneficioNorm = quitarAcentos(beneficioDe(data).toLowerCase());
-            data.texto_normalizado = `${nombreNorm} ${categoriaNorm} ${descripcionNorm} ${zonaNorm} ${beneficioNorm}`;
-            
+            data.indice = indexar(data);
+
             datosParaEstado.push(data);
             
             const esDestacado = data.destacado === true;
@@ -1634,6 +1631,7 @@ async function cargarServicios() {
         
         poblarFiltroRubro(datosParaEstado);
         restaurarFiltrosDesdeURL(urlParams);
+        mostrarFiltrosUtiles();
 
         // Enlace "Publicar mi servicio gratis" desde las páginas de rubro
         if (urlParams.get('publicar') === '1') {
@@ -1661,11 +1659,35 @@ async function cargarServicios() {
 // ==========================================
 // FILTROS Y BÚSQUEDA
 // ==========================================
+function pasaFiltroRapido(servicio, filtro, favoritos) {
+    const modalidad = (servicio.ubicacion || '').toLowerCase();
+    switch (filtro) {
+        case 'urgencias': return servicio.urgencias === true;
+        case 'online': return modalidad.includes('online');
+        case 'domicilio': return modalidad.includes('domicilio');
+        case 'abierto': return estadoApertura(servicio.horarios)?.abierto === true;
+        case 'delivery': return servicio.delivery === true;
+        case 'favoritos': return favoritos.has(servicio.id);
+        case 'beneficios': return !!beneficioDe(servicio);
+        case 'tarjeta': return Array.isArray(servicio.pagos) && servicio.pagos.some(m => ['mercadopago', 'debito', 'credito', 'cuentadni'].includes(m));
+        default: return true;
+    }
+}
+
+// Un filtro que hoy no tiene a nadie no se ofrece (aparece solo cuando alguien
+// carga ese dato). "Guardados" queda siempre: depende de cada persona.
+function mostrarFiltrosUtiles() {
+    const servicios = EstadoDirectorio.getServicios();
+    const vacio = (filtro) => filtro !== 'favoritos' && filtro !== filtroActivo && !servicios.some(s => pasaFiltroRapido(s, filtro));
+    document.querySelectorAll('.filter-btn').forEach(b => { b.hidden = vacio(b.dataset.filter); });
+    document.querySelectorAll('.bsheet-acciones [data-filtro-rapido]').forEach(b => { b.hidden = vacio(b.dataset.filtroRapido); });
+}
+
 function aplicarFiltros() {
     const buscador = document.getElementById('buscador');
     const textoBusqueda = buscador ? quitarAcentos(buscador.value.toLowerCase().trim()) : '';
-    const terminosBusqueda = textoBusqueda.split(' ').filter(termino => termino.length > 0);
-    
+    const encontrados = buscar(EstadoDirectorio.getServicios().map(s => [s.id, s.indice]), textoBusqueda);
+
     const tarjetas = document.querySelectorAll('.tarjeta-servicio:not(.tarjeta-cta-unirse)');
     let tarjetasVisibles = 0;
     const favoritosFiltro = new Set(EstadoDirectorio.getFavoritos());
@@ -1674,23 +1696,11 @@ function aplicarFiltros() {
         const servicio = EstadoDirectorio.getServicio(tarjeta.dataset.id);
         if (!servicio) return;
         
-        const coincideTexto = terminosBusqueda.every(termino => 
-            servicio.texto_normalizado.includes(termino)
-        );
-        
+        const coincideTexto = encontrados.ids.has(servicio.id);
         const coincideRubro = !rubroActivo || servicio.categoria === rubroActivo;
 
-        let coincideFiltroRapido = true;
-        if (filtroActivo === 'urgencias') coincideFiltroRapido = servicio.urgencias === true;
-        if (filtroActivo === 'online')    coincideFiltroRapido = (servicio.ubicacion || "").toLowerCase().includes('online');
-        if (filtroActivo === 'domicilio') coincideFiltroRapido = (servicio.ubicacion || "").toLowerCase().includes('domicilio');
-        if (filtroActivo === 'abierto')   coincideFiltroRapido = estadoApertura(servicio.horarios)?.abierto === true;
-        if (filtroActivo === 'delivery')  coincideFiltroRapido = servicio.delivery === true;
-        if (filtroActivo === 'favoritos') coincideFiltroRapido = favoritosFiltro.has(servicio.id);
-        if (filtroActivo === 'beneficios') coincideFiltroRapido = !!beneficioDe(servicio);
-        if (filtroActivo === 'tarjeta')   coincideFiltroRapido = Array.isArray(servicio.pagos) && servicio.pagos.some(m => ['mercadopago', 'debito', 'credito', 'cuentadni'].includes(m));
-        
-        if ((coincideTexto || terminosBusqueda.length === 0) && coincideFiltroRapido && coincideRubro) {
+        const coincideFiltroRapido = pasaFiltroRapido(servicio, filtroActivo, favoritosFiltro);
+        if (coincideTexto && coincideFiltroRapido && coincideRubro) {
             tarjeta.classList.remove('hidden');
             tarjetasVisibles++;
         } else {
@@ -1741,7 +1751,7 @@ function aplicarFiltros() {
     const conteo = document.getElementById('conteo-resultados');
     if (conteo && tarjetas.length) {
         const n = tarjetasVisibles;
-        const que = buscador && buscador.value.trim() ? ` para “${buscador.value.trim()}”` : rubroActivo ? ` en ${rubroActivo}` : '';
+        const que = textoBusqueda ? ` para “${encontrados.corregida || buscador.value.trim()}”` : rubroActivo ? ` en ${rubroActivo}` : '';
         conteo.textContent = filtrando
             ? (n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}${que}` : '')
             : `${tarjetas.length} en la guía`;

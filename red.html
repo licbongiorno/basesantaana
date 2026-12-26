@@ -29,10 +29,11 @@
         <h1 class="red-titulo">🔄 La red del barrio</h1>
         <p class="red-bajada">Lo que se compra en el barrio, <strong>vuelve al barrio</strong>. Cada punto es un vecino de la guía; cada hilo, alguien que le compra o lo recomienda a otro.</p>
 
-        <div class="red-numeros" id="red-numeros" aria-live="polite"></div>
+        <!-- Con el mismo tamaño que los números reales: así la página no salta al cargarlos -->
+        <div class="red-numeros" id="red-numeros" aria-live="polite"><div class="red-numero"><strong>–</strong><span>vecinos en la guía</span></div><div class="red-numero"><strong>–</strong><span>conexiones</span></div><div class="red-numero"><strong>–</strong><span>ya están en la red</span></div><div class="red-numero"><strong>–</strong><span>rubros</span></div></div>
 
         <figure class="red-lienzo">
-            <svg id="red-svg" viewBox="0 0 1000 1000" role="img" aria-labelledby="red-svg-titulo">
+            <svg id="red-svg" viewBox="0 0 1000 1000" role="group" aria-labelledby="red-svg-titulo">
                 <title id="red-svg-titulo">Mapa de la red de vecinos que se compran entre sí</title>
             </svg>
             <figcaption class="red-ayuda">Tocá un punto para ver sus conexiones.</figcaption>

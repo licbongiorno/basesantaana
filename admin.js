@@ -32,7 +32,7 @@ const contenido = document.getElementById('adm-contenido');
 
 try { if (localStorage.getItem('theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
 
-const esc = (s) => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (n) => Number(n) || 0;
 const NOMBRE_MOTIVO = Object.fromEntries(MOTIVOS);
 // Enlace de WhatsApp a un número guardado (10 dígitos argentinos → +54 9 ...)

@@ -12,7 +12,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RUBROS, rubroCanonico, slugify, urlRubro, urlProfesional, enlaceInvitacion } from '../rubros.js';
+import { RUBROS, rubroCanonico, rubroSugerido, slugify, urlRubro, urlProfesional, enlaceInvitacion } from '../rubros.js';
 import { paginaSobre, paginaSumate, paginaPreguntas, paginaPrivacidad, navInstitucional } from './paginas-institucionales.mjs';
 import { ZONAS, urlZona, conexiones } from '../ficha.js';
 import { htmlFichaExtra, htmlRedFicha, beneficioDe, textoConFormato, estaOculto, logoDe, fotosDe, leerHorarios, tieneUbicacion, enlaceWeb, DIAS } from '../ficha.js';
@@ -24,7 +24,7 @@ const PROYECTO = 'directorio-santa-ana';
 const API_KEY = 'AIzaSyB989b4dx4ao6So14IWRQwwZ0JybGVMFGQ'; // clave web pública (la misma de app.js)
 const LUGAR = 'Villa Parque Santa Ana';
 
-const ARCHIVOS = ['index.html', 'app.js', 'rubros.js', 'ficha.js', 'formulario-ficha.js', 'mapa.js', 'mensaje.js', 'agenda.js', 'red.html', 'red.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
+const ARCHIVOS = ['index.html', 'app.js', 'buscar.js', 'rubros.js', 'ficha.js', 'formulario-ficha.js', 'mapa.js', 'mensaje.js', 'agenda.js', 'red.html', 'red.js', 'reportar.js', 'recomendar.js', 'qr.js', 'appcheck.js', 'sw.js', 'admin.html', 'admin.js', 'pagina.js', 'style.css', 'estadisticas.html', 'estadisticas.js',
     'favicon.ico', 'og-image.jpg', 'manifest.webmanifest', 'robots.txt', 'logo-villa-parque-santa-ana-mobile.png'];
 const CARPETAS = ['img'];
 
@@ -365,8 +365,10 @@ ${urls.map(u => `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod
 }
 
 // Enlaces por rubro en la portada (sirven a Google para descubrir las páginas)
-function enlacesPortada(rubrosConDatos, conteo) {
-    const faltan = RUBROS.filter(r => r !== 'Otros' && !conteo[r]);
+function enlacesPortada(rubrosConDatos, conteo, perfiles) {
+    // No "falta" un rubro si ya hay alguien que lo hace y quedó anotado en "Otros"
+    const enOtros = new Set(perfiles.map(rubroSugerido));
+    const faltan = RUBROS.filter(r => r !== 'Otros' && !conteo[r] && !enOtros.has(r));
     return `<nav class="rubros-portada" aria-label="Profesionales por rubro">
             <h2>Buscá por rubro</h2>
             <ul>${rubrosConDatos.map(r => `<li><a href="${esc(urlRubro(r))}">${esc(r)} <span>(${conteo[r]})</span></a></li>`).join('')}</ul>
@@ -437,7 +439,7 @@ async function main() {
     if (!portada.includes('<!-- RUBROS_ENLACES -->')) throw new Error('Falta <!-- RUBROS_ENLACES --> en index.html');
     if (!portada.includes('<!-- PIE_INSTITUCIONAL -->')) throw new Error('Falta <!-- PIE_INSTITUCIONAL --> en index.html');
     await escribir('index.html', portada
-        .replace('<!-- RUBROS_ENLACES -->', enlacesPortada(rubrosConDatos, conteo) + navZonas(zonas))
+        .replace('<!-- RUBROS_ENLACES -->', enlacesPortada(rubrosConDatos, conteo, perfiles) + navZonas(zonas))
         .replace('<!-- PIE_INSTITUCIONAL -->', navInstitucional('/')));
 
     console.log(`Sitio generado en dist/: ${perfiles.length} profesionales, ${rubrosConDatos.length} rubros, ${rutas.size + rubrosConDatos.length + 2 + extras.length} URLs en el sitemap (${zonas.length} zonas).`);

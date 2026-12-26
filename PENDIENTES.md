@@ -42,3 +42,9 @@ Con el plan gratuito de Firestore (1 GB) entran miles de fotos.
 Ya existe la tarea diaria que regenera las páginas por rubro y por ficha. Necesita el secreto
 `VERCEL_DEPLOY_HOOK` en GitHub (Vercel → proyecto → Settings → Git → Deploy Hooks → crear uno
 para `main` y pegar la URL como secreto). Si ya lo cargaste, no hay que hacer nada.
+
+## 5. Fichas en "Otros"
+
+Hay rubros nuevos: Terapias Holísticas, Legales y Gestoría, y Cartelería y Diseño. A quien tiene
+su ficha en "Otros" y encaja en alguno, su panel ("Mi perfil") se lo sugiere; lo cambia cada dueño
+desde Editar. Nada se cambia solo.

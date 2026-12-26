@@ -21,7 +21,7 @@ try {
     if (tema === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
 } catch (e) {}
 
-const esc = (str) => { const d = document.createElement('div'); d.textContent = str ?? ''; return d.innerHTML; };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (n) => Number(n) || 0;
 const fmt = (n) => n.toLocaleString('es-AR');
 const pct = (a, b) => b > 0 ? `${(a / b * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %` : '—';
@@ -29,7 +29,7 @@ const pct = (a, b) => b > 0 ? `${(a / b * 100).toLocaleString('es-AR', { maximum
 function tabla(columnas, filas) {
     const th = columnas.map(c => `<th class="${c.num ? 'num' : ''}">${c.titulo}</th>`).join('');
     const tr = filas.map(f => `<tr>${columnas.map(c => `<td class="${c.num ? 'num' : ''} ${c.clase || ''}">${c.valor(f)}</td>`).join('')}</tr>`).join('');
-    return `<div class="est-tabla-scroll"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
+    return `<div class="est-tabla-scroll" tabindex="0"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
 }
 
 async function cargar() {
