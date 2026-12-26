@@ -14,6 +14,10 @@ const BASE = 'https://basesantaana.vercel.app';
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg',
     '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.xml': 'application/xml', '.txt': 'text/plain' };
 
+// Las mismas cabeceras de seguridad que manda Vercel (vercel.json)
+const CABECERAS = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url))).headers
+    .find((h) => h.source === '/(.*)').headers.map((h) => [h.key, h.value]));
+
 // Como Vercel con cleanUrls: /x → x.html, / → index.html, si no existe → 404.html
 function servir(ruta) {
     let p = decodeURIComponent(new URL(ruta.request().url()).pathname);
@@ -22,8 +26,8 @@ function servir(ruta) {
     if (p === '/') p = '/index.html';
     let f = path.join(DIST, p);
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, p + '.html');
-    if (fs.existsSync(f)) return ruta.fulfill({ body: fs.readFileSync(f), contentType: TIPOS[path.extname(f)] || '' });
-    return ruta.fulfill({ status: 404, body: fs.readFileSync(path.join(DIST, '404.html')), contentType: TIPOS['.html'] });
+    if (fs.existsSync(f)) return ruta.fulfill({ body: fs.readFileSync(f), headers: { ...CABECERAS, 'Content-Type': TIPOS[path.extname(f)] || '' } });
+    return ruta.fulfill({ status: 404, body: fs.readFileSync(path.join(DIST, '404.html')), headers: { ...CABECERAS, 'Content-Type': TIPOS['.html'] } });
 }
 
 const resultados = [];
@@ -37,9 +41,10 @@ const escrituras = [];
 await ctx.route(/firestore\.googleapis\.com\/.*(:commit|\/Write\/)/, (r) => { escrituras.push(r.request().postData() || ''); r.abort(); });
 const pedidos = [];
 ctx.on('request', (r) => pedidos.push(r.url()));
-const p = await ctx.newPage();
+let p = await ctx.newPage();
 const errores = [];
-p.on('pageerror', (e) => errores.push(`${p.url()} → ${e.message}`));
+const anotarErrores = (pag) => pag.on('pageerror', (e) => errores.push(`${pag.url()} → ${e.message}`));
+anotarErrores(p);
 
 try {
     // Portada
@@ -69,7 +74,24 @@ try {
     ok(await p.locator('.tarjeta-servicio[data-id]:visible').count() === 0, 'búsqueda: sin coincidencias no muestra tarjetas');
     const invitar = await p.getAttribute('#btn-invitar', 'href');
     ok(invitar.startsWith('https://wa.me/?text=') && decodeURIComponent(invitar).includes('zzzzzz-nada'), 'búsqueda: sin resultados ofrece invitar por WhatsApp con lo buscado');
+    await p.fill('#buscador', 'plomero');
+    await p.waitForTimeout(500);
+    ok(await p.locator('.tarjeta-servicio[data-id]:visible').count() > 0, 'búsqueda: "plomero" encuentra a los de plomería');
+    await p.fill('#buscador', 'electricsta');
+    await p.waitForTimeout(500);
+    ok(/electricista/.test(await p.textContent('#conteo-resultados')), 'búsqueda: corrige "electricsta" y avisa qué buscó');
     await p.fill('#buscador', '');
+    await p.waitForTimeout(500);
+
+    // Filtros: solo se ofrecen los que tienen a alguien
+    const vacios = [];
+    for (const f of await p.locator('.filter-btn:visible').evaluateAll((bs) => bs.map((b) => b.dataset.filter).filter((x) => x !== 'favoritos'))) {
+        await p.click(`.filter-btn[data-filter="${f}"]`);
+        if (!await p.locator('.tarjeta-servicio[data-id]:visible').count()) vacios.push(f);
+        await p.click(`.filter-btn[data-filter="${f}"]`);
+    }
+    ok(vacios.length === 0, `filtros: ninguno queda vacío ${vacios.join(', ')}`);
+    ok(await p.evaluate(() => document.fonts.ready.then(() => document.querySelector('link[rel="stylesheet"][href*="css2"]').media)) === 'all', 'cabeceras: la tipografía se activa igual');
 
     // Perfil en la guía + aviso de dato incorrecto
     await p.locator('.tarjeta-servicio[data-id] h2').first().click();
@@ -80,6 +102,30 @@ try {
     await p.keyboard.press('Escape');
     ok(await p.locator('dialog[open]').count() === 0 && await p.locator('#modal-perfil.active').count() === 1, 'perfil: Esc cierra solo la ventanita');
     await p.keyboard.press('Escape');
+
+    // Seguridad: una ficha con comillas en Instagram no puede meter código. Se
+    // simula la respuesta de Firestore y se quitan las cabeceras de seguridad,
+    // para comprobar que alcanza con el escape del texto.
+    const ctxMalo = await navegador.newContext({ serviceWorkers: 'block' });
+    await ctxMalo.addInitScript(() => sessionStorage.setItem('splashVisto', '1'));
+    await ctxMalo.route(BASE + '/**', (r) => servir({ request: () => r.request(), fulfill: (x) => r.fulfill({ ...x, headers: x.headers && { 'Content-Type': x.headers['Content-Type'] } }) }));
+    await ctxMalo.route(/firestore\.googleapis\.com\//, async (r) => {
+        if (/:commit|\/Write\//.test(r.request().url())) return r.abort();
+        const res = await r.fetch();
+        const datos = await res.json();
+        const malo = 'https://instagram.com/x" onfocus="window.__malo=1" autofocus="';
+        for (const d of Array.isArray(datos) ? datos : []) if (d.document?.fields?.nombre) Object.assign(d.document.fields, { instagram: { stringValue: malo }, facebook: { stringValue: malo } });
+        await r.fulfill({ response: res, body: JSON.stringify(datos) });
+    });
+    const pm = await ctxMalo.newPage();
+    await pm.goto(BASE + '/');
+    await pm.locator('.tarjeta-servicio[data-id] h2').first().click();
+    await pm.waitForSelector('#modal-perfil.active a.btn-ig');
+    await pm.focus('#modal-perfil a.btn-ig');
+    const ataque = await pm.evaluate(() => ({ corrio: window.__malo === 1, atributo: document.querySelector('#modal-perfil a.btn-ig').hasAttribute('onfocus'), href: document.querySelector('#modal-perfil a.btn-ig').getAttribute('href') }));
+    ok(!ataque.corrio && !ataque.atributo && ataque.href.includes('onfocus'), 'seguridad: el código escondido en Instagram queda como texto');
+    await ctxMalo.unrouteAll({ behavior: 'ignoreErrors' }); // puede quedar una consulta en curso
+    await ctxMalo.close();
 
     // Panel: el inicio de sesión se carga al abrir "Publicar"
     await p.click('#btn-publicar');
@@ -118,6 +164,26 @@ try {
     const sinSenal = await p.goto(BASE + rutaPerfil).then(() => p.locator('h1').count()).catch(() => 0);
     await ctx.setOffline(false);
     ok(sinSenal === 1, 'sin conexión: abre de nuevo la página del profesional');
+
+    // El resto va en una ventana limpia y sin service worker (ya se probó arriba):
+    // junto con el servidor simulado de Playwright, a veces la navegación queda
+    // trabada. Con un servidor de verdad no pasa.
+    await ctx.close();
+    const ctx2 = await navegador.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx2.route(BASE + '/**', servir);
+    await ctx2.route(/firestore\.googleapis\.com\/.*(:commit|\/Write\/)/, (r) => { escrituras.push(r.request().postData() || ''); r.abort(); });
+    p = await ctx2.newPage();
+    anotarErrores(p);
+
+    // Info útil del barrio: emergencias siempre, con enlace para llamar
+    await p.goto(`${BASE}/info-util`);
+    ok(await p.locator('a[href="tel:911"]').count() === 1 && await p.locator('.info-item').count() >= 7, 'info útil: números de emergencia para llamar');
+
+    // Informe de la guía en números
+    await p.goto(`${BASE}/informe`);
+    const filasRubro = await p.locator('.informe-tabla').nth(1).locator('tbody tr').count();
+    ok(filasRubro > 0 && await p.locator('[data-imprimir]').count() === 1, `informe: ${filasRubro} rubros y botón para imprimir`);
+    ok(!/wa\.me\/549|\+549/.test(await p.content()), 'informe: sin teléfonos de vecinos');
 
     // Administración: pide iniciar sesión
     await p.goto(`${BASE}/admin`);

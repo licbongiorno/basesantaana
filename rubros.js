@@ -14,6 +14,7 @@ export const GRUPOS_RUBROS = [
             ['Albañilería y Construcción', '🧱'],
             ['Belleza y Cuidado Personal', '💇'],
             ['Carpintería', '🪚'],
+            ['Cartelería y Diseño', '🎨'],
             ['Clases Particulares', '📚'],
             ['Cuidado de Personas', '🤝'],
             ['Electricidad', '⚡'],
@@ -21,6 +22,7 @@ export const GRUPOS_RUBROS = [
             ['Fletes y Mudanzas', '🚚'],
             ['Herrería', '⚒️'],
             ['Jardinería y Poda', '🌿'],
+            ['Legales y Gestoría', '⚖️'],
             ['Limpieza', '🧽'],
             ['Mascotas y Veterinaria', '🐾'],
             ['Mecánica y Talleres', '🚗'],
@@ -30,6 +32,7 @@ export const GRUPOS_RUBROS = [
             ['Salud y Bienestar', '🩺'],
             ['Servicios Profesionales', '💼'],
             ['Tecnología y PC', '💻'],
+            ['Terapias Holísticas', '🧘'],
             ['Transporte (Taxis/Remis)', '🚕'],
         ],
     },
@@ -104,6 +107,22 @@ const POR_NOMBRE = new Map([
 // Devuelve el rubro oficial para cualquier nombre guardado (los desconocidos van a "Otros")
 export function rubroCanonico(categoria) {
     return POR_NOMBRE.get(normalizar(categoria)) || 'Otros';
+}
+
+// Para las fichas que quedaron en "Otros": qué rubro les iría mejor. Es solo una
+// sugerencia para su dueño (en "Mi perfil"); nunca se le cambia el rubro a nadie.
+const SUGERENCIAS = [
+    [/holistic|reiki|constelacion|akashic/, 'Terapias Holísticas'],
+    [/abogad|juridic|gestoria/, 'Legales y Gestoría'],
+    [/letrero|cartel|rotulacion/, 'Cartelería y Diseño'],
+    [/durlock|steel|albanil/, 'Albañilería y Construcción'],
+    [/educativ|clases/, 'Clases Particulares'],
+    [/plantas|vivero/, 'Vivero'],
+];
+export function rubroSugerido(ficha) {
+    if (rubroCanonico(ficha.categoria) !== 'Otros') return '';
+    const texto = normalizar(`${ficha.nombre || ''} ${ficha.descripcion || ''}`);
+    return SUGERENCIAS.find(([patron]) => patron.test(texto))?.[1] || '';
 }
 
 // "Plomería y Gas" → "plomeria-y-gas"
